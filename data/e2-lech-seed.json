@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e2-lech-seed",
+  "role": "E2",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "Biến thể kiểm thử seed khác nhau trong hồ sơ A",
+    "version": "demo-1"
+  },
+  "input": {
+    "requestId": "I1-LECH-SEED",
+    "contextId": "BC1",
+    "candidateSetId": "T1",
+    "candidateSet": {
+      "id": "T1",
+      "nodeIds": ["A"],
+      "source": {
+        "kind": "assumed",
+        "reference": "Tập ứng viên T1 của hồ sơ HS1, PDF R6",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:20:00+07:00"
+      }
+    },
+    "requestedNodeIds": null,
+    "budget": {
+      "amountVnd": 100000000,
+      "source": {
+        "kind": "assumed",
+        "reference": "Khai báo ngân sách giả định I1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:25:00+07:00"
+      }
+    },
+    "baseline": {
+      "id": "MOC1",
+      "contextId": "BC1",
+      "candidateSetId": "T1",
+      "upgradedNodeId": null,
+      "packageId": null,
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ giả định MOC1, PDF R6",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:15:00+07:00"
+      },
+      "conditions": {
+        "networkId": "bm1",
+        "baseConfigId": "bcf1",
+        "demandId": "bnc1",
+        "observationVersion": "QS1",
+        "vehicleScope": "all_expected_vehicles",
+        "seed": 41,
+        "startS": 0,
+        "endS": 900,
+        "metricDefinition": "network_sum_timeLoss"
+      },
+      "metrics": {
+        "totalTimeLossVehicleS": 120,
+        "expected": 10,
+        "departed": 10,
+        "arrived": 10,
+        "active": 0,
+        "notEntered": 0,
+        "teleported": 0,
+        "removed": 0,
+        "hasError": false
+      }
+    },
+    "candidates": [
+      {
+        "nodeId": "A",
+        "packageId": "G1",
+        "required": false,
+        "excluded": false,
+        "cost": {
+          "nodeId": "A",
+          "packageId": "G1",
+          "amountVnd": 80000000,
+          "source": {
+            "kind": "assumed",
+            "reference": "Báo giá giả định G1 tại A",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:25:00+07:00"
+          }
+        },
+        "trial": {
+          "id": "THU1-LECH-SEED",
+          "contextId": "BC1",
+          "candidateSetId": "T1",
+          "upgradedNodeId": "A",
+          "packageId": "G1",
+          "source": {
+            "kind": "assumed",
+            "reference": "Hồ sơ thử nghiệm giả định THU1 với seed 42",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:15:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm1",
+            "baseConfigId": "bcf1",
+            "demandId": "bnc1",
+            "observationVersion": "QS1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 42,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 90,
+            "expected": 10,
+            "departed": 10,
+            "arrived": 10,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false
+          }
+        }
+      }
+    ]
+  }
+}

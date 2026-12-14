@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e1-hop-le",
+  "role": "E1",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "PDF R6 trang 64, hồ sơ A; độ lệch 2 giây là giả định demo",
+    "version": "R6"
+  },
+  "input": {
+    "requestId": "O1",
+    "profile": {
+      "id": "HS1",
+      "nodeId": "A",
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ cấu hình mẫu HS1; giới hạn lệch 2 giây giả định demo",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:01:00+07:00"
+      },
+      "freshnessLimitS": 30,
+      "maxPhaseSkewS": 2,
+      "targetGreenTotalS": 25,
+      "directionIds": [
+        "H1",
+        "H2"
+      ],
+      "lanes": [
+        { "id": "L1", "directionIds": ["H1"] },
+        { "id": "LN1", "directionIds": ["H2"] }
+      ],
+      "phases": [
+        {
+          "id": "P1",
+          "minGreenS": 10,
+          "maxGreenS": 40,
+          "directionIds": [
+            "H1",
+            "H2"
+          ]
+        },
+        {
+          "id": "P2",
+          "minGreenS": 8,
+          "maxGreenS": 30,
+          "directionIds": [
+            "H2"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "fromPhaseId": "P1",
+          "toPhaseId": "P2",
+          "yellowS": 3
+        },
+        {
+          "fromPhaseId": "P2",
+          "toPhaseId": "P1",
+          "yellowS": 3
+        }
+      ]
+    },
+    "observation": {
+      "id": "QS1",
+      "profileId": "HS1",
+      "profileVersion": "1",
+      "nodeId": "A",
+      "phaseReportId": "AP1",
+      "measuredAt": "2026-12-03T08:05:00+07:00",
+      "evaluatedAt": "2026-12-03T08:05:03+07:00",
+      "source": {
+        "kind": "assumed",
+        "reference": "Phiếu đếm mẫu QS1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      },
+      "measurements": [
+        {
+          "directionId": "H1",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 8,
+          "status": "measured"
+        },
+        {
+          "directionId": "H2",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 0,
+          "status": "measured"
+        }
+      ]
+    },
+    "phaseReport": {
+      "id": "AP1",
+      "profileId": "HS1",
+      "profileVersion": "1",
+      "nodeId": "A",
+      "phaseId": "P1",
+      "state": "green",
+      "elapsedS": 12,
+      "observedAt": "2026-12-03T08:05:00+07:00",
+      "source": {
+        "kind": "assumed",
+        "reference": "Bản tin pha mẫu AP1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      }
+    }
+  }
+}

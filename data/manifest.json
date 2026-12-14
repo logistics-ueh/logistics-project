@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "caseId": "e1-hop-le",
+      "role": "E1",
+      "file": "e1-hop-le.json",
+      "expected": {
+        "status": "ok",
+        "referenceId": "TV1",
+        "result": {
+          "action": "hold",
+          "targetPhaseId": "P1",
+          "greenTotalS": 25,
+          "elapsedS": 12,
+          "remainingGreenS": 13,
+          "phaseScores": {
+            "P1": 8,
+            "P2": 0
+          },
+          "applied": false
+        }
+      }
+    },
+    {
+      "caseId": "e1-thieu-h2",
+      "role": "E1",
+      "file": "e1-thieu-h2.json",
+      "expected": {
+        "status": "blocked",
+        "result": null,
+        "errors": [
+          {
+            "code": "MEASUREMENT_MISSING",
+            "path": "/input/observation/measurements/1/value",
+            "missingOrFix": "Bổ sung số xe hàng chờ đã đo cho H2."
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "e2-hop-le",
+      "role": "E2",
+      "file": "e2-hop-le.json",
+      "expected": {
+        "status": "ok",
+        "referenceId": "PA1",
+        "result": {
+          "benefitVehicleS": 30,
+          "coverage": {"candidateSetCount": 1, "requestedCount": 1, "evaluatedCount": 1},
+          "selectedNodeIds": [
+            "A"
+          ],
+          "totalCostVnd": 80000000,
+          "remainingBudgetVnd": 20000000,
+          "totalBenefitVehicleS": 30
+        }
+      }
+    },
+    {
+      "caseId": "e2-ngan-sach-50tr",
+      "role": "E2",
+      "file": "e2-ngan-sach-50tr.json",
+      "expected": {
+        "status": "ok",
+        "result": {
+          "benefitVehicleS": 30,
+          "coverage": {"candidateSetCount": 1, "requestedCount": 1, "evaluatedCount": 1},
+          "selectedNodeIds": [],
+          "totalCostVnd": 0,
+          "remainingBudgetVnd": 50000000,
+          "totalBenefitVehicleS": 0
+        }
+      }
+    },
+    {
+      "caseId": "e2-lech-seed",
+      "role": "E2",
+      "file": "e2-lech-seed.json",
+      "expected": {
+        "status": "blocked",
+        "result": null,
+        "errors": [
+          {
+            "code": "CONDITION_MISMATCH",
+            "path": "/input/candidates/0/trial/conditions/seed",
+            "missingOrFix": "Nạp lần nâng cấp có cùng seed 41 với MOC1."
+          }
+        ]
+      }
+    }
+  ]
+}

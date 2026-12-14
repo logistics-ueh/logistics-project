@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080F1B">
+  <title>EUPOR — Demo hỗ trợ quyết định giao thông</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/app.css">
+  <script type="module" src="src/ui/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Đến nội dung chính</a>
+  <div id="app"><main id="main" class="startup"><h1>EUPOR</h1><p role="status">Đang mở bộ dữ liệu demo…</p><div class="loading-line" aria-hidden="true"></div></main></div>
+  <dialog id="detail" aria-labelledby="dialog-title">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><form method="dialog"><button class="button secondary">Đóng</button></form></div>
+    <div id="dialog-body" class="dialog-body"></div>
+  </dialog>
+  <noscript>Bật JavaScript để chạy bộ xử lý E1 và E2.</noscript>
+</body>
+</html>
