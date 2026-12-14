@@ -32,6 +32,9 @@ function provenanceRecord(value, recordTime) {
 export function validateSource(source, path, errors) {
   if (!provenanceRecord(source, true)) {
     errors.push(invalid(path, "Thiếu hoặc sai thông tin nguồn.", "Ghi loại dữ liệu, tham chiếu, phiên bản và thời điểm ISO có độ lệch UTC."));
+  } else if (!/^\d+$/.test(source.version) || !Number.isSafeInteger(Number(source.version)) || Number(source.version) < 1) {
+    errors.push(invalid(`${path}/version`, "Phiên bản của một nguồn dữ liệu cần là số nguyên dương.",
+      "Dùng phiên bản số nguyên tăng dần cho từng hồ sơ, tập ứng viên hoặc lần chạy."));
   }
 }
 

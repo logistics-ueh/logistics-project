@@ -1,0 +1,24 @@
+{
+  "name": "eupor-logistics-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/main.js",
+    "dev": "node --watch server/main.js",
+    "test": "node --test",
+    "db:migrate": "node scripts/migrate.js",
+    "db:backup:local": "node scripts/backup-local.js",
+    "db:restore:local": "node scripts/restore-local.js",
+    "user:create": "node scripts/create-user.js",
+    "test:integration": "node --test test/server.test.js",
+    "bench": "node scripts/benchmark.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "pg": "^8.23.1"
+  }
+}

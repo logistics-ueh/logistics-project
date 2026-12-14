@@ -11,32 +11,85 @@ export const areas = {
   ]},
 };
 
-// These are public demonstration accounts. The browser session is a UI routing aid.
-const demoPassword = "EuporDemo2026!";
-export const accounts = [
-  {id:"e1.demo", role:"E1", name:areas.E1.name, access:["E1"], readOnly:false},
-  {id:"e2.demo", role:"E2", name:areas.E2.name, access:["E2"], readOnly:false},
-  {id:"admin.demo", role:"Admin", name:"Quản trị viên", access:["E1","E2"], readOnly:true},
-];
+// Account identity and privileges come from the backend session cookie.
+const roleNames = { E1: areas.E1.name, E2: areas.E2.name, Admin: "Quản trị viên" };
 
-const sessionKey = "eupor.demo.account.v1";
+let signedInAccount = null;
+let csrfToken = null;
+const mutatingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 export function currentAccount() {
-  return accounts.find(account => account.id === sessionStorage.getItem(sessionKey));
+  return signedInAccount;
 }
-export function authenticate(username, password) {
-  const account = accounts.find(item => item.id === username.trim().toLowerCase());
-  if (!account || password !== demoPassword) return false;
-  sessionStorage.setItem(sessionKey, account.id);
-  return true;
+
+export async function apiRequest(url, options = {}) {
+  const method = (options.method ?? "GET").toUpperCase();
+  const headers = new Headers(options.headers ?? {});
+  if (mutatingMethods.has(method) && csrfToken) headers.set("x-csrf-token", csrfToken);
+  const response = await fetch(url, { ...options, method, headers, credentials: "same-origin" });
+  if (response.status === 401) {
+    signedInAccount = null;
+    csrfToken = null;
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw Object.assign(new Error(body?.error?.message ?? "Không thể thực hiện thao tác trên máy chủ."), {
+      status: response.status,
+      code: body?.error?.code ?? "REQUEST_FAILED",
+    });
+  }
+  return response;
 }
-export function endSession() { sessionStorage.removeItem(sessionKey); }
+
+export async function restoreSession() {
+  try {
+    const response = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) return null;
+    const result = await response.json();
+    signedInAccount = { ...result.user, id: result.user.username, userId: result.user.id, name: roleNames[result.user.role] ?? "Tài khoản",
+      access: result.user.role === "Admin" ? ["E1", "E2"] : [result.user.role], readOnly: result.user.role === "Admin" };
+    csrfToken = result.csrfToken;
+    return signedInAccount;
+  } catch {
+    signedInAccount = null;
+    csrfToken = null;
+    return null;
+  }
+}
+
+export async function authenticate(username, password) {
+  const response = await fetch("/api/auth/login", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!response.ok) return null;
+  const result = await response.json();
+  csrfToken = result.csrfToken;
+  const role = result.user.role;
+  signedInAccount = { ...result.user, id: result.user.username, userId: result.user.id, name: roleNames[role] ?? "Tài khoản",
+    access: role === "Admin" ? ["E1", "E2"] : [role], readOnly: role === "Admin" };
+  return signedInAccount;
+}
+
+export async function endSession() {
+  await apiRequest("/api/auth/logout", { method: "POST" });
+  signedInAccount = null;
+  csrfToken = null;
+}
+
+export async function loadReportHistory(limit = 25) {
+  const response = await apiRequest(`/api/history?limit=${encodeURIComponent(limit)}`);
+  return (await response.json()).reports;
+}
 
 export function loginForm() {
   return `<section class="login-panel panel" aria-labelledby="login-title">
     <h2 id="login-title">Đăng nhập EUPOR</h2>
-    <p>Nhập tài khoản mẫu để mở dashboard theo vai trò.</p>
+    <p>Đăng nhập vào vai trò nhóm đã cấp cho bạn.</p>
     <form id="login-form" class="login-form">
-      <label class="field">Tên tài khoản<input name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="Ví dụ e1.demo" required></label>
+      <label class="field">Tên tài khoản<input name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" placeholder="Tài khoản nhóm cấp" required></label>
       <div class="password-field">
         <label class="field">Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
         <button class="password-toggle" type="button" data-password-toggle aria-label="Hiện mật khẩu">${icon("eye")}</button>
@@ -45,9 +98,8 @@ export function loginForm() {
       <button class="button login-submit" type="submit">Đăng nhập</button>
     </form>
     <details class="demo-credentials" open>
-      <summary>Tài khoản dùng thử</summary>
-      <div class="login-picks">${accounts.map(a=>`<button type="button" class="button secondary" data-demo-user="${a.id}">${a.id}</button>`).join("")}</div>
-      <p>Mật khẩu mẫu chung <code>${demoPassword}</code></p>
+      <summary>Vai trò mẫu</summary>
+      <p>E1: Người phân tích giao thông · E2: Người lập kế hoạch đầu tư · Admin: quản trị chỉ xem.</p>
     </details>
   </section>`;
 }
@@ -75,11 +127,11 @@ export function profileDialog(account) {
       <div><dt>Chế độ truy cập</dt><dd>${account.readOnly ? "Chỉ xem dữ liệu và kết quả mẫu" : "Thao tác trong khu vực được cấp"}</dd></div></dl>`,
     rights: `<h3>Các khu vực được xem</h3><ul class="profile-list">${rights.join("")}${account.access.includes("E1") ? profileCard("Chất lượng dữ liệu","Xem cảnh báo khi số đo bị thiếu hoặc quá hạn.") : ""}</ul>`,
     limits: `<h3>Phạm vi demo</h3><ul class="profile-list">
-      ${profileCard("Tài khoản dùng thử","Phiên đăng nhập mẫu chạy trong trình duyệt. Chỉ dùng tài khoản được cung cấp trên màn đăng nhập.")}
+      ${profileCard("Tài khoản được cấp","Phiên đăng nhập và quyền thao tác do máy chủ xác thực.")}
       ${profileCard("Dữ liệu minh họa","Số liệu, chi phí và phương án phục vụ trình bày học phần.")}
       ${profileCard("Kết quả hỗ trợ quyết định","Khuyến nghị và phương án để người dùng xem xét. Đèn minh họa trên trang chủ hoạt động độc lập.")}</ul>`,
   };
-  return `<div class="profile-header"><span class="role-code">${account.role}</span><div><strong>${account.name}</strong><p>${account.id} · Tài khoản mẫu</p></div></div>
+  return `<div class="profile-header"><span class="role-code">${account.role}</span><div><strong>${account.name}</strong><p>${account.id} · Đã xác thực</p></div></div>
     <div class="profile-tabs" role="tablist" aria-label="Hồ sơ tài khoản">${profileTabs.map(([key,label],i)=>`<button type="button" id="tab-${key}" role="tab" aria-controls="profile-${key}" aria-selected="${i===0}" tabindex="${i===0 ? 0 : -1}">${label}</button>`).join("")}</div>
     ${profileTabs.map(([key],i)=>`<section id="profile-${key}" role="tabpanel" aria-labelledby="tab-${key}" tabindex="0"${i===0 ? "" : " hidden"}>${panels[key]}</section>`).join("")}`;
 }

@@ -2,7 +2,7 @@ import { byId, invalid, isCount, isNonnegative, isRecord, isText, issue, respons
 
 const BASELINE = "/input/baseline";
 const CANDIDATES = "/input/candidates";
-const MAX_PLAN_CANDIDATES = 16;
+const MAX_PLAN_CANDIDATES = 3;
 const MILLI_PER_VEHICLE_SECOND = 1000;
 const CONDITION_TEXT = {
   networkId: "mạng", baseConfigId: "cấu hình nền", demandId: "nhu cầu",
@@ -10,6 +10,15 @@ const CONDITION_TEXT = {
   startS: "mốc bắt đầu", endS: "mốc kết thúc", metricDefinition: "định nghĩa chỉ số",
 };
 const VEHICLE_COUNTS = ["expected", "departed", "arrived", "active", "notEntered", "teleported", "removed"];
+
+function freightMetricsComplete(metrics) {
+  return metrics && metrics.hasError === false
+    && Number.isSafeInteger(metrics.expected) && metrics.expected > 0
+    && metrics.arrived === metrics.expected && metrics.departed === metrics.expected
+    && metrics.active === 0 && metrics.notEntered === 0 && metrics.teleported === 0 && metrics.removed === 0
+    && isNonnegative(metrics.totalTimeLossVehicleS)
+    && Number.isSafeInteger(toMilliVehicleSeconds(metrics.totalTimeLossVehicleS));
+}
 
 function toMilliVehicleSeconds(value) {
   // Shift the decimal before rounding so values such as 1.0005 round up.
@@ -153,6 +162,12 @@ function validatePlanFields(input, errors) {
       }
     }
   }
+  const totalCandidateCost = input.candidates.reduce((total, candidate) =>
+    isCount(candidate?.cost?.amountVnd) && Number.isSafeInteger(total)
+      ? total + candidate.cost.amountVnd : total, 0);
+  if (!Number.isSafeInteger(totalCandidateCost)) {
+    errors.push(invalid(`${CANDIDATES}/cost`, "Tổng giá ứng viên vượt miền số nguyên an toàn khi tính bằng VND."));
+  }
 }
 
 export function validateE2(payload, stage = "benefit") {
@@ -229,15 +244,26 @@ function inputBasis(input, includeCosts) {
 function calculateBenefits(input) {
   const { baseline } = input;
   const baselineMilli = toMilliVehicleSeconds(baseline.metrics.totalTimeLossVehicleS);
-  return input.candidates.map(({ nodeId, packageId, trial }) => ({
-    nodeId, packageId, baselineRunId: baseline.id, trialRunId: trial.id,
-    benefitMilli: baselineMilli - toMilliVehicleSeconds(trial.metrics.totalTimeLossVehicleS),
-  })).sort((left, right) => byId(left.nodeId, right.nodeId));
+  return input.candidates.map(({ nodeId, packageId, trial }) => {
+    const baselineFreight = baseline.metrics.freight;
+    const trialFreight = trial.metrics.freight;
+    const freightAvailable = freightMetricsComplete(baselineFreight) && freightMetricsComplete(trialFreight);
+    return {
+      nodeId, packageId, baselineRunId: baseline.id, trialRunId: trial.id,
+      benefitMilli: baselineMilli - toMilliVehicleSeconds(trial.metrics.totalTimeLossVehicleS),
+      freightBenefitMilli: freightAvailable
+        ? toMilliVehicleSeconds(baselineFreight.totalTimeLossVehicleS) - toMilliVehicleSeconds(trialFreight.totalTimeLossVehicleS)
+        : null,
+    };
+  }).sort((left, right) => byId(left.nodeId, right.nodeId));
 }
 
 function displayBenefits(benefits) {
-  return benefits.map(({ benefitMilli, ...source }) => ({
-    ...source, benefitVehicleS: benefitMilli / MILLI_PER_VEHICLE_SECOND,
+  return benefits.map(({ benefitMilli, freightBenefitMilli, ...source }) => ({
+    ...source,
+    benefitVehicleS: benefitMilli / MILLI_PER_VEHICLE_SECOND,
+    freightBenefitVehicleS: freightBenefitMilli === null ? null : freightBenefitMilli / MILLI_PER_VEHICLE_SECOND,
+    freightStatus: freightBenefitMilli === null ? "not_reported" : "available",
   }));
 }
 
@@ -259,29 +285,27 @@ function compareIds(left, right) {
 
 function choosePlan(input, benefits) {
   const byNode = new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
-  const candidates = input.candidates.filter(candidate => !candidate.excluded)
+  const candidates = [...input.candidates]
     .sort((left, right) => byId(left.nodeId, right.nodeId));
   const budget = input.budget.amountVnd;
-  const selected = [];
   let best = null;
-  function visit(index, cost, benefit) {
-    if (index === candidates.length) {
-      if (!best || benefit > best.benefit || (benefit === best.benefit
-        && (cost < best.cost || (cost === best.cost && compareIds(selected, best.ids) < 0)))) {
-        best = { ids: [...selected], cost, benefit };
-      }
-      return;
-    }
-    const candidate = candidates[index];
-    if (!candidate.required) visit(index + 1, cost, benefit);
-    if (candidate.cost.amountVnd <= budget - cost) {
-      selected.push(candidate.nodeId);
-      visit(index + 1, cost + candidate.cost.amountVnd, benefit + byNode.get(candidate.nodeId));
-      selected.pop();
+  let feasibleSubsets = 0;
+  const subsetCount = 2 ** candidates.length;
+  for (let mask = 0; mask < subsetCount; mask += 1) {
+    const selected = candidates.filter((candidate, index) => (mask & (1 << index)) !== 0);
+    if (candidates.some(candidate => (candidate.required && !selected.includes(candidate))
+      || (candidate.excluded && selected.includes(candidate)))) continue;
+    const cost = selected.reduce((total, candidate) => total + candidate.cost.amountVnd, 0);
+    if (cost > budget) continue;
+    feasibleSubsets += 1;
+    const benefit = selected.reduce((total, candidate) => total + byNode.get(candidate.nodeId), 0);
+    const ids = selected.map(candidate => candidate.nodeId);
+    if (!best || benefit > best.benefit || (benefit === best.benefit
+      && (cost < best.cost || (cost === best.cost && compareIds(ids, best.ids) < 0)))) {
+      best = { ids, cost, benefit };
     }
   }
-  visit(0, 0, 0);
-  return best;
+  return { plan: best, subsetsExamined: subsetCount, feasibleSubsets };
 }
 
 export function evaluateE2(payload) {
@@ -306,7 +330,7 @@ export function runE2(payload) {
   if (!Number.isSafeInteger(absoluteBenefitMilli)) {
     return response(payload, "E2", "plan", [invalid(CANDIDATES, "Tổng trị tuyệt đối lợi ích vượt miền số nguyên an toàn ở độ chính xác 0,001 giây-xe.")], null, basis);
   }
-  const plan = choosePlan(input, benefits);
+  const { plan, subsetsExamined, feasibleSubsets } = choosePlan(input, benefits);
   if (!plan) return response(payload, "E2", "plan", [issue("NO_FEASIBLE_PLAN", "/input/budget/amountVnd",
     "Ngân sách không đủ cho các nút bắt buộc.", "Kiểm tra tổng giá nhóm bắt buộc hoặc điều chỉnh ngân sách.")], null, basis);
   const selected = new Set(plan.ids);
@@ -323,9 +347,10 @@ export function runE2(payload) {
   }
   return response(payload, "E2", "plan", [], {
     kind: "investment_plan", contextId: input.contextId, coverage: coverage(input),
+    enumeration: { candidateCount: input.candidates.length, subsetsExamined, feasibleSubsets },
     benefits: displayBenefits(benefits), selectedNodeIds: plan.ids,
     totalCostVnd, remainingBudgetVnd, totalBenefitVehicleS: totalBenefitMilli / MILLI_PER_VEHICLE_SECOND,
     benefitUnit: "vehicle_second", interpretation: "estimated",
-    rationale: "Chọn danh mục khả thi có tổng lợi ích ước tính lớn nhất. Khi bằng lợi ích, ưu tiên chi phí thấp hơn rồi thứ tự mã nút. Tổng chỉ số là tổng lợi ích riêng trong cùng bối cảnh.",
+    rationale: "Chọn danh mục khả thi có tổng lợi ích ước tính lớn nhất. Khi bằng lợi ích, ưu tiên chi phí thấp hơn rồi thứ tự mã nút. Tổng chỉ số là tổng lợi ích riêng trong cùng bối cảnh. Phép cộng giả định các nút không tương tác với nhau và chưa mô hình hóa tác động kết hợp.",
   }, basis);
 }
