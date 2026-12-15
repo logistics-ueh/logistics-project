@@ -1,22 +1,27 @@
 import { runE1, validateE1Profile } from "../flows/e1.js";
+import { runCandidates } from "../flows/candidates.js";
 import { evaluateE2, runE2, validateE2 } from "../flows/e2.js";
 import { icon } from "./icons.js";
 import { areas, currentAccount, apiRequest, authenticate, endSession, loadReportHistory, loginForm, restoreSession, roleSections, profileDialog, wireProfileTabs } from "./accounts.js";
 
 const routes = {
   "/e1/ho-so": ["E1", "Hồ sơ giao lộ", "Kiểm tra cấu hình trước khi xem quan sát và đề xuất pha.", "document"],
+  "/e1/ung-vien": ["E1", "Giao lộ ứng viên", "Lọc các nút có đèn trong phạm vi nghiên cứu để chuyển sang đối chứng và đầu tư.", "map", "E1-candidates"],
   "/e1/quan-sat": ["E1", "Quan sát và khuyến nghị", "Đối chiếu hàng chờ theo hướng với pha đã báo cáo để tạo khuyến nghị.", "signal"],
   "/e2/doi-chung": ["E2", "Đối chứng và lợi ích", "So các lần chạy cùng bối cảnh trước khi tính lợi ích theo nút.", "chart"],
   "/e2/chon-nut": ["E2", "Chọn nút đầu tư", "Xem danh mục theo ngân sách, giá gói và ràng buộc của tập ứng viên.", "wallet"],
 };
 const labels = {
   "e1-hop-le": "Hàng chờ hợp lệ — QS1", "e1-thieu-h2": "Thiếu số đo hướng H2",
+  "e1-du-phong": "Thiếu H2, có chương trình dự phòng", "e1-ung-vien": "Tuyến mẫu A, 4 nút",
   "e2-hop-le": "Đối chứng hợp lệ — 100 triệu", "e2-ngan-sach-50tr": "Ngân sách 50 triệu",
   "e2-lech-seed": "Đối chứng lệch seed",
 };
 const kind = { assumed: "Dữ liệu giả định", simulated: "Dữ liệu mô phỏng", observed: "Dữ liệu quan sát" };
-const states = { E1: {}, E2: {} };
-const defaultCases = { E1: "e1-hop-le", E2: "e2-hop-le" };
+// A workspace is the role, except for views that open a different kind of file.
+const states = { E1: {}, "E1-candidates": {}, E2: {} };
+const defaultCases = { E1: "e1-hop-le", "E1-candidates": "e1-ung-vien", E2: "e2-hop-le" };
+const workspaceOf = entry => entry.workspace ?? entry.role;
 const format = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 });
 const app = document.querySelector("#app");
 const dialog = document.querySelector("#detail");
@@ -30,24 +35,25 @@ const locationRoute = () => location.hash.slice(1) || "/";
 let fixtures = [];
 let opener;
 let reportHistory = [];
-const reportKinds = { operational: "Vận hành", comparison: "Đối chứng và lợi ích", investment: "Đầu tư" };
+const reportKinds = { operational: "Vận hành", comparison: "Đối chứng và lợi ích", investment: "Đầu tư", candidate_set: "Giao lộ ứng viên" };
 const reportStates = { ok: "Có kết quả", blocked: "Bị chặn" };
 const label = (labels, value) => show(labels[value] ?? value);
 
 function active() {
   const route = locationRoute();
   const meta = routes[route];
-  return { route, role: meta?.[0], meta, state: states[meta?.[0]] };
+  const workspace = meta?.[4] ?? meta?.[0];
+  return { route, role: meta?.[0], workspace, meta, state: states[workspace] };
 }
 
-function useCase(role, caseId) {
-  const entry = fixtures.find(item => item.role === role && item.caseId === caseId);
+function useCase(workspace, caseId) {
+  const entry = fixtures.find(item => workspaceOf(item) === workspace && item.caseId === caseId);
   if (!entry) return;
-  states[role] = { payload: structuredClone(entry.payload), sampleId: entry.caseId };
+  states[workspace] = { payload: structuredClone(entry.payload), sampleId: entry.caseId };
 }
 
 function button(action, label, secondary = false) {
-  const actionIcons = {"profile-check":"check", "compare-check":"check", advice:"signal", benefit:"chart", plan:"wallet"};
+  const actionIcons = {"profile-check":"check", "compare-check":"check", candidates:"check", advice:"signal", benefit:"chart", plan:"wallet"};
   const emphasis = action === "advice" || action === "plan" ? " priority" : "";
   return `<button type="button" class="button${secondary ? " secondary" : ""}${emphasis}" data-action="${action}">${actionIcons[action] ? icon(actionIcons[action]) : ""}${label}</button>`;
 }
@@ -97,8 +103,8 @@ function welcome() {
   </main>`;
 }
 
-function toolbar(role, state) {
-  const options = fixtures.filter(entry => entry.role === role).map(entry =>
+function toolbar(workspace, state) {
+  const options = fixtures.filter(entry => workspaceOf(entry) === workspace).map(entry =>
     `<option value="${show(entry.caseId)}"${entry.caseId === state.sampleId ? " selected" : ""}>${show(labels[entry.caseId] || entry.caseId)}</option>`);
   return `<div class="toolbar">
     <label class="field">Bộ dữ liệu mẫu<select id="sample-select">${state.sampleId ? "" : '<option selected value="">Tệp JSON đã mở</option>'}${options.join("")}</select></label>
@@ -118,6 +124,24 @@ function profilePanel(data) {
       [show(phase?.id), txtList(phase?.directionIds), `${num(phase?.minGreenS)}–${num(phase?.maxGreenS)} giây`]))}
     <div class="actions">${button("profile-check", "Kiểm tra hồ sơ")}${button("profile-detail", "Xem cấu hình", true)}${link("/e1/quan-sat", "Tiếp tục đến quan sát")}</div>
   </section>`;
+}
+
+function candidatePanel(data) {
+  const scope = data.scope ?? {};
+  return `<section class="panel"><h2>Nút trong hồ sơ mạng</h2>
+    ${definitions([["Khu vực xét", scope.areaId], ["Hồ sơ mạng", `${scope.networkId ?? "—"} phiên bản ${scope.networkVersion ?? "—"}`],
+      ["Tiêu chí", scope.criterion === "existing_signals" ? "Nút đang có đèn" : scope.criterion]])}
+    ${table(["Nút", "Khu vực", "Đèn tín hiệu"], list(data.network?.nodes).map(node => [show(node?.name ?? node?.nodeId), show(node?.areaId),
+      node?.signalized === true ? "Có" : node?.signalized === false ? "Không" : pill("Chưa rõ", "bad")]))}
+    <div class="actions">${button("candidates", "Lọc ứng viên")}${button("source", "Xem nguồn", true)}</div>
+  </section>`;
+}
+
+function validityHtml({ status, label, changes, missing }) {
+  if (status === "not_applicable") return "";
+  const tone = status === "current" ? "ok" : status === "outdated" ? "warn" : "bad";
+  return `<p>${pill(label, tone)}</p>${missing.length ? `<p>Không đọc được: ${missing.map(show).join(", ")}</p>` : ""}
+    ${changes.length ? table(["Thành phần đã đổi", "Trong báo cáo", "Hiện tại"], changes.map(change => [show(change.label), show(change.saved), show(change.current)])) : ""}`;
 }
 
 function measureState(row) {
@@ -175,16 +199,22 @@ function errorsHtml(errors) {
 
 function resultHtml(route, state, readOnly = false) {
   const view = route.split("/").at(-1);
-  const titles = { "ho-so": "Kết quả kiểm tra", "quan-sat": "Khuyến nghị vận hành", "doi-chung": "Lợi ích theo nút", "chon-nut": "Phương án đầu tư" };
+  const titles = { "ho-so": "Kết quả kiểm tra", "ung-vien": "Tập ứng viên", "quan-sat": "Khuyến nghị vận hành", "doi-chung": "Lợi ích theo nút", "chon-nut": "Phương án đầu tư" };
   const outcome = state.result?.view === view ? state.result : null;
   const title = status => `<div class="status-title"><h2>${titles[view]}</h2>${status}</div>`;
   if (!outcome) return title(pill("Chờ thao tác")) + `<div class="result-placeholder">${icon("pulse")}<p>Chạy kiểm tra hoặc tính toán để xem kết quả từ dữ liệu đang mở.</p></div>`;
-  const { result, errors, stage } = outcome;
+  const { result, errors, stage, fallback } = outcome;
   if (errors.length) return title(pill("Bị chặn", "bad")) + `<div class="result-error">${errorsHtml(errors)}</div>`
+    + (fallback ? `<p>Dự phòng: ${show(fallback.reason)}</p>` : "")
     + `<div class="actions">${button("warnings", "Xem cảnh báo", true)}</div>`;
   if (stage === "check") return title(pill("Đã kiểm tra", "ok")) + '<div class="result-hero"><strong>Đạt điều kiện</strong><p>Có thể tiếp tục sang bước tiếp theo.</p></div>';
   let content = "";
-  if (stage === "advice") {
+  if (stage === "candidates") {
+    const { eligibleNodeIds, nodes, candidateSetId, version } = result;
+    content = `<div class="result-hero${eligibleNodeIds.length ? "" : " result-empty"}"><strong>${eligibleNodeIds.length ? `Ứng viên: ${txtList(eligibleNodeIds)}` : "Tập rỗng hợp lệ"}</strong>
+      <p>${num(eligibleNodeIds.length)}/${num(nodes.length)} nút đạt · Tập ${show(candidateSetId)} phiên bản ${show(version)}</p></div>
+      ${table(["Nút", "Kết luận", "Lý do"], nodes.map(node => [show(node.name), node.eligible ? pill("Ứng viên", "ok") : pill("Loại"), show(node.reason)]))}`;
+  } else if (stage === "advice") {
     const holding = result.action === "hold";
     const targetPhase = show(result.targetPhaseId);
     const greenTotal = `<b data-testid="green-total">${num(result.greenTotalS)} giây</b>`;
@@ -194,8 +224,10 @@ function resultHtml(route, state, readOnly = false) {
       : `Chuyển tiếp ${num(result.transitionYellowS)} giây vàng, sau đó ${targetPhase} xanh ${greenTotal}.`;
     content = `<div class="result-hero"><strong>${recommendation}</strong><p>${timing}</p></div>
       ${definitions([["Pha đã báo cáo", result.currentPhaseId], ["Đã xanh", `${num(result.elapsedS)} giây`],
-        ["Điểm hàng chờ", Object.entries(result.phaseScores).map(([id, count]) => `${id} = ${num(count)} xe`).join(", ")],
-        ["Lệch mốc", `${num(result.quality.phaseSkewS ?? Math.abs(result.quality.observationAgeS - result.quality.phaseReportAgeS))} giây`]])}`;
+        ...(result.origin === "fallback" ? [["Chương trình dự phòng", result.fallbackProgramId]] : [
+          ["Điểm hàng chờ", Object.entries(result.phaseScores).map(([id, count]) => `${id} = ${num(count)} xe`).join(", ")],
+          ["Lệch mốc", `${num(Math.abs(result.quality.observationAgeS - result.quality.phaseReportAgeS))} giây`]])])}
+      ${result.origin === "fallback" ? `<p>Không dùng hàng chờ vì:</p><div class="result-error">${errorsHtml(result.fallbackReasons)}</div>` : ""}`;
   } else {
     if (stage === "plan") {
       const budget = state.payload.input.budget.amountVnd;
@@ -213,7 +245,9 @@ function resultHtml(route, state, readOnly = false) {
         row.freightStatus === "available" ? `${num(row.freightBenefitVehicleS)} giây-xe` : "Không có dữ liệu",
       ]))}`;
   }
-  return title(pill(stage === "advice" ? "Có khuyến nghị" : "Kết quả ước tính", "ok")) + content
+  const status = stage === "candidates" ? pill("Đã lọc", "ok") : result.origin === "fallback" ? pill("Phương án dự phòng", "warn")
+    : pill(stage === "advice" ? "Có khuyến nghị" : "Kết quả ước tính", "ok");
+  return title(status) + content
     + `<div class="actions">${button("result-detail", "Xem căn cứ", true)}${readOnly ? "" : button("save", "Xem báo cáo đã lưu", true)}${["plan", "advice"].includes(stage) && !readOnly ? button("csv", "Xuất CSV", true) : ""}</div>`;
 }
 
@@ -256,7 +290,7 @@ function dashboard(account) {
 
 function readOnlyResult(view, payload) {
   if (view === "ho-so") return {view, stage:"check", errors:validateE1Profile(payload)};
-  const run = {"quan-sat":runE1,"doi-chung":evaluateE2,"chon-nut":runE2}[view];
+  const run = {"ung-vien":runCandidates,"quan-sat":runE1,"doi-chung":evaluateE2,"chon-nut":runE2}[view];
   return {view, ...run(payload)};
 }
 
@@ -273,7 +307,7 @@ async function refreshReportHistory() {
 }
 
 function render(moveFocus = false) {
-  const { route, role, meta, state } = active();
+  const { route, role, workspace, meta, state } = active();
   const account = currentAccount();
   if (!account) {
     if (route !== "/") history.replaceState(null,"","#/");
@@ -284,7 +318,7 @@ function render(moveFocus = false) {
   }
   else {
     if (!state.payload) {
-      useCase(role, defaultCases[role]);
+      useCase(workspace, defaultCases[workspace]);
       return render(moveFocus);
     }
     const [ , title, description] = meta;
@@ -297,25 +331,30 @@ function render(moveFocus = false) {
       ["Giao lộ", data.profile?.nodeId, `${list(data.profile?.directionIds).length} hướng trong cấu hình`, "map"],
       ["Tổng xanh mục tiêu", `${num(data.profile?.targetGreenTotalS)} giây`, "Tham số hồ sơ", "clock"],
     ];
+    const candidateCards = [
+      ["Hồ sơ mạng", data.network?.id, `Phiên bản ${data.network?.source?.version ?? "—"}`, "network"],
+      ["Khu vực", data.scope?.areaId, `${list(data.network?.nodes).length} nút trong hồ sơ`, "map"],
+      ["Tập ứng viên", data.candidateSet?.id, `Phiên bản ${data.candidateSet?.source?.version ?? "—"}`, "document"],
+    ];
     const e2Cards = [
       ["Bối cảnh", data.contextId, `Tập ${data.candidateSetId ?? "—"}`, "map"],
       ["Lần chạy mốc", data.baseline?.id, `Phiên bản ${data.baseline?.source?.version ?? "—"}`, "pulse"],
       ["Ứng viên đã nạp", list(data.candidates).length, "Dữ liệu đối chứng ngoại tuyến", "network"],
     ];
-    const panels = { "ho-so": profilePanel, "quan-sat": observationPanel, "doi-chung": comparePanel, "chon-nut": investmentPanel };
+    const panels = { "ho-so": profilePanel, "ung-vien": candidatePanel, "quan-sat": observationPanel, "doi-chung": comparePanel, "chon-nut": investmentPanel };
     if (account.readOnly) state.result = readOnlyResult(view, state.payload);
     app.innerHTML = `<div class="workspace ${role.toLowerCase()}">${sidebar(account,route)}
       <main id="main" class="work-main${moveFocus ? " route-enter" : ""}" tabindex="-1">
         <div class="topline"><span>EUPOR / ${role} / ${title}</span>${pill(sourceLabel, provenance?.kind === "assumed" ? "warn" : "")}</div>
         <header class="work-header"><p class="overline">${role === "E1" ? "Vận hành giao thông" : "Kế hoạch đầu tư"}</p>
         <h1 class="title">${title}</h1><p class="intro">${description}</p></header>
-        ${account.readOnly ? '<p class="read-only-note">Chỉ xem · Đang hiển thị dữ liệu và kết quả mẫu của khu vực này.</p>' : toolbar(role, state)}
-        <div class="cards">${(role === "E1" ? e1Cards : e2Cards).map(row => fact(...row)).join("")}</div>
+        ${account.readOnly ? '<p class="read-only-note">Chỉ xem · Đang hiển thị dữ liệu và kết quả mẫu của khu vực này.</p>' : toolbar(workspace, state)}
+        <div class="cards">${(view === "ung-vien" ? candidateCards : role === "E1" ? e1Cards : e2Cards).map(row => fact(...row)).join("")}</div>
         <div class="layout">${panels[view](data)}<section class="panel" id="result-panel" aria-live="polite">${resultHtml(route, state, account.readOnly)}</section></div>
-        <p class="page-note">${role === "E1" ? "Khuyến nghị để xem xét. Pha hiện tại lấy từ bản tin đã nạp." : "Lợi ích là ước tính từ hồ sơ đối chứng đã nạp. SUMO dùng ở bước chuẩn bị và thử nghiệm ngoại tuyến."}</p>
+        <p class="page-note">${view === "ung-vien" ? "Bước này chỉ xét nút có đèn trong phạm vi. Giá và lợi ích được xét ở phần đầu tư." : role === "E1" ? "Khuyến nghị để xem xét. Pha hiện tại lấy từ bản tin đã nạp." : "Lợi ích là ước tính từ hồ sơ đối chứng đã nạp. SUMO dùng ở bước chuẩn bị và thử nghiệm ngoại tuyến."}</p>
       </main></div>`;
     if (account.readOnly) {
-      app.querySelectorAll(".layout input,[data-action='profile-check'],[data-action='advice'],[data-action='compare-check'],[data-action='benefit'],[data-action='plan']")
+      app.querySelectorAll(".layout input,[data-action='profile-check'],[data-action='candidates'],[data-action='advice'],[data-action='compare-check'],[data-action='benefit'],[data-action='plan']")
         .forEach(element=>element.disabled=true);
     }
   }
@@ -357,7 +396,7 @@ function sourceTable(records) {
 
 function readSources(role, data) {
   const candidates = list(data.candidates);
-  const items = role === "E1" ? [data.profile, data.observation, data.phaseReport]
+  const items = role === "E1" ? [data.network, data.candidateSet, data.profile, data.observation, data.phaseReport]
     : [data.candidateSet, data.baseline, ...candidates.map(row => row?.trial), { id: "Ngân sách", source: data.budget?.source },
       ...candidates.map(row => ({ id: row?.packageId, source: row?.cost?.source }))];
   return items.filter(item => item?.source && typeof item.source === "object");
@@ -393,9 +432,9 @@ app.addEventListener("click", async event => {
   if (reportLink) {
     try {
       const response = await apiRequest(`/api/reports/${encodeURIComponent(reportLink.dataset.reportId)}`);
-      const { report } = await response.json();
+      const { report, validity } = await response.json();
       const snapshot = report.ban_chup_bang;
-      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Trạng thái: ${label(reportStates, report.trang_thai)} · Tạo lúc ${show(report.moc_chot)}</p><pre>${show(JSON.stringify(snapshot?.response ?? report, null, 2))}</pre>`);
+      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Trạng thái: ${label(reportStates, report.trang_thai)} · Tạo lúc ${show(report.moc_chot)}</p>${validityHtml(validity)}<pre>${show(JSON.stringify(snapshot?.response ?? report, null, 2))}</pre>`);
     } catch (error) {
       openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
     }
@@ -419,7 +458,7 @@ app.addEventListener("click", async event => {
       return;
     }
     reportHistory = [];
-    for (const role of Object.keys(defaultCases)) useCase(role,defaultCases[role]);
+    for (const workspace of Object.keys(defaultCases)) useCase(workspace,defaultCases[workspace]);
     history.replaceState(null,"","#/");
     render(true);
     return;
@@ -429,20 +468,20 @@ app.addEventListener("click", async event => {
     wireProfileTabs(dialog);
     return;
   }
-  const { route, role, state } = active();
+  const { route, role, workspace, state } = active();
   if (!state || !account.access.includes(role)) return;
   if (account.readOnly && !["source","warnings","profile-detail","compare-detail","result-detail"].includes(action)) return;
   const payload = state.payload;
   const input = payload.input ?? {};
   const view = route.split("/").at(-1);
   if (action === "load") {
-    const chosen = document.querySelector("#sample-select").value || defaultCases[role];
-    useCase(role, chosen);
+    const chosen = document.querySelector("#sample-select").value || defaultCases[workspace];
+    useCase(workspace, chosen);
     render();
     document.querySelector("#sample-select").focus();
     return;
   }
-  const apiRoutes = { "profile-check": "/api/e1/profile/check", advice: "/api/e1/advice",
+  const apiRoutes = { "profile-check": "/api/e1/profile/check", advice: "/api/e1/advice", candidates: "/api/e1/candidates",
     "compare-check": "/api/e2/compare/check", benefit: "/api/e2/benefits", plan: "/api/e2/plans" };
   if (apiRoutes[action]) {
     const resultPanel = document.querySelector("#result-panel");
@@ -471,6 +510,8 @@ app.addEventListener("click", async event => {
     openDetail("Cấu hình giao lộ", definitions([["Hồ sơ", profile.id], ["Giới hạn độ tươi", `${num(profile.freshnessLimitS)} giây`]])
       + table(["Pha đi", "Pha đến", "Vàng"], list(profile.transitions).map(row =>
         [show(row?.fromPhaseId), show(row?.toPhaseId), `${num(row?.yellowS)} giây`]))
+      + (profile.fallback ? `<h3>Dự phòng ${show(profile.fallback.id)}</h3>` + table(["Pha", "Tổng xanh"], list(profile.fallback.steps).map(step =>
+        [show(step?.phaseId), `${num(step?.greenTotalS)} giây`])) : "")
       + '<h3>Nguồn</h3>' + sourceTable(readSources("E1", input).slice(0, 1)));
   }
   if (action === "compare-detail") {
@@ -491,8 +532,8 @@ app.addEventListener("click", async event => {
   if (action === "save" && outcome?.reportId) {
     try {
       const response = await apiRequest(`/api/reports/${encodeURIComponent(outcome.reportId)}`);
-      const { report } = await response.json();
-      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Đã lưu trong database lúc ${show(report.moc_chot)}.</p><pre>${show(JSON.stringify(report.ban_chup_bang?.response ?? report, null, 2))}</pre>`);
+      const { report, validity } = await response.json();
+      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Đã lưu trong database lúc ${show(report.moc_chot)}.</p>${validityHtml(validity)}<pre>${show(JSON.stringify(report.ban_chup_bang?.response ?? report, null, 2))}</pre>`);
     } catch (error) {
       openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
     }
@@ -572,16 +613,16 @@ app.addEventListener("change", async event => {
   if (event.target.id !== "json-file") return;
   const file = event.target.files[0];
   if (!file) return;
-  const { role, state } = active();
+  const { role, workspace, state } = active();
   try {
     const payload = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
     if (payload?.role !== role || !payload.input || Array.isArray(payload.input) || typeof payload.input !== "object") {
       throw new Error(`Hồ sơ cần có đối tượng input và vai trò ${role}.`);
     }
-    if (states[role] !== state || active().role !== role) return;
-    states[role] = { payload, sampleId: "", fileName: file.name, notice: `Đã mở ${file.name}. Bấm kiểm tra để xác nhận dữ liệu.` };
+    if (states[workspace] !== state || active().workspace !== workspace) return;
+    states[workspace] = { payload, sampleId: "", fileName: file.name, notice: `Đã mở ${file.name}. Bấm kiểm tra để xác nhận dữ liệu.` };
   } catch (error) {
-    if (states[role] !== state || active().role !== role) return;
+    if (states[workspace] !== state || active().workspace !== workspace) return;
     state.fileError = true;
     state.notice = `Tệp chưa được nạp. ${error instanceof SyntaxError ? "INVALID_JSON — Kiểm tra cú pháp JSON." : error.message}`;
     state.result = null;
@@ -598,7 +639,7 @@ try {
   };
   const manifest = await load("data/manifest.json");
   fixtures = await Promise.all(manifest.cases.map(async meta => ({ ...meta, payload: await load(`data/${meta.file}`) })));
-  for (const role of Object.keys(defaultCases)) useCase(role, defaultCases[role]);
+  for (const workspace of Object.keys(defaultCases)) useCase(workspace, defaultCases[workspace]);
   await restoreSession();
   await refreshReportHistory();
   render();

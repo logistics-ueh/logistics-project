@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
-import { response as flowResponse } from "../src/flows/common.js";
+import { isCount, isRecord, isText, response as flowResponse, timeMs } from "../src/flows/common.js";
+import { runCandidates } from "../src/flows/candidates.js";
 import { runE1, validateE1Profile } from "../src/flows/e1.js";
 import { evaluateE2, runE2, validateE2 } from "../src/flows/e2.js";
 
@@ -8,7 +9,7 @@ const id = (prefix = "") => prefix + randomUUID();
 const version = source => Number.parseInt(source?.version, 10) || 1;
 const sourceJson = value => JSON.stringify(value ?? {});
 
-function canonicalJson(value) {
+export function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
@@ -94,7 +95,7 @@ async function saveProfile(db, requestId, profile) {
     [profileRowId, profile.nodeId, profile.freshnessLimitS,
       "So hàng chờ theo các hướng pha phục vụ; hòa điểm ưu tiên giữ pha.",
       `Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây, giới hạn theo min/max pha.`,
-      profile.fallback ?? null],
+      profile.fallback ? JSON.stringify(profile.fallback) : null],
   );
 
   const directionKeys = new Map();
@@ -151,7 +152,66 @@ async function saveProfile(db, requestId, profile) {
   return { profileRowId, directionKeys, phaseKeys };
 }
 
-async function persistPhaseAndObservation(db, requestId, input, profileRefs) {
+// D1 network version and D2 candidate set with a conclusion for every node.
+async function saveCandidateSet(db, requestId, input, result) {
+  const { network, candidateSet } = input;
+  const networkVersion = version(network.source);
+  const networkRowId = `${network.id}@${networkVersion}`;
+  const savedNetwork = await db.query(
+    `INSERT INTO ho_so(ma_ban_hs,ma_yc,ma_ho_so,phien_ban,khu_vuc,ma_mang,noi_dung_hash,nguon,trang_thai,luc_cong_bo)
+     VALUES($1,$2,$3,$4,$5,$3,$6,$7::jsonb,'published',now())
+     ON CONFLICT (ma_ban_hs) DO UPDATE SET noi_dung_hash=ho_so.noi_dung_hash
+       WHERE ho_so.noi_dung_hash=EXCLUDED.noi_dung_hash
+     RETURNING ma_ban_hs`,
+    [networkRowId,requestId,network.id,networkVersion,network.name ?? network.id,contentHash(network),sourceJson(network.source)]);
+  if (!savedNetwork.rowCount) throw immutableVersionConflict("D1 network version");
+  for (const node of network.nodes) {
+    await db.query("INSERT INTO nut_giao(ma_nut,ten_nut) VALUES($1,$2) ON CONFLICT DO NOTHING", [node.nodeId,node.name ?? node.nodeId]);
+    await db.query(
+      `INSERT INTO cau_hinh_nut(ma_ban_hs,ma_nut,co_den,nguon_den,co_so_gio,quy_tac_tu_van,quy_tac_thoi_luong)
+       VALUES($1,$2,$3,$4,'UTC','Không khai báo trong hồ sơ mạng','Không khai báo trong hồ sơ mạng') ON CONFLICT DO NOTHING`,
+      [networkRowId,node.nodeId,node.signalized,node.signalSource]);
+  }
+  const setRowId = `${candidateSet.id}@${version(candidateSet.source)}`;
+  // Same fingerprint as saveComparison, so E2 can refer to a set published here.
+  const setHash = contentHash({ nodeIds: [...result.eligibleNodeIds].sort(), source: candidateSet.source });
+  const savedSet = await db.query(
+    `INSERT INTO tap_ung_vien(ma_ban_tap,ma_ban_hs,ma_yc,ma_tap,phien_ban,noi_dung_hash,pham_vi,tieu_chi,luc_lap)
+     VALUES($1,$2,$3,$4,$5,$6,$7,'existing_signals',now())
+     ON CONFLICT (ma_ban_tap) DO UPDATE SET noi_dung_hash=tap_ung_vien.noi_dung_hash
+       WHERE tap_ung_vien.noi_dung_hash=EXCLUDED.noi_dung_hash
+         AND tap_ung_vien.ma_ban_hs=EXCLUDED.ma_ban_hs AND tap_ung_vien.pham_vi=EXCLUDED.pham_vi
+     RETURNING ma_ban_tap`,
+    [setRowId,networkRowId,requestId,candidateSet.id,version(candidateSet.source),setHash,result.areaId]);
+  if (!savedSet.rowCount) throw immutableVersionConflict("D2 candidate set version");
+  for (const node of result.nodes) {
+    await db.query("INSERT INTO nut_trong_tap(ma_ban_tap,ma_nut,ket_luan,ly_do) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+      [setRowId,node.nodeId,node.eligible ? "candidate" : "excluded",node.reason]);
+  }
+  return setRowId;
+}
+
+// Blocked input may hold unusable values. Keep what is known and label the rest.
+function measurementRow(measurement) {
+  const row = isRecord(measurement) ? measurement : {};
+  const value = Number.isFinite(row.value) ? row.value : null;
+  const measured = row.status === "measured" && isCount(row.value);
+  const status = measured ? "measured" : row.status === "missing" && value === null ? "missing" : "invalid";
+  return { directionId: isText(row.directionId) ? row.directionId : null, value, status,
+    metric: isText(row.metric) ? row.metric : "queue", unit: isText(row.unit) ? row.unit : "vehicle",
+    definition: isText(row.definition) ? row.definition : "stopped_at_lane_end",
+    reason: isText(row.reason) ? row.reason : null };
+}
+
+const storedTime = value => Number.isFinite(timeMs(value)) ? value : null;
+
+// D3 needs records that belong to the published profile. Anything else stays in the request snapshot.
+function canStoreObservation({ observation, phaseReport }, errors) {
+  return [observation, phaseReport].every(entry => isRecord(entry) && isText(entry.id) && isRecord(entry.source))
+    && !errors.some(error => error.code === "PROFILE_MISMATCH" || /\/source(\/|$)/.test(error.path));
+}
+
+async function persistPhaseAndObservation(db, requestId, input, profileRefs, quality) {
   const report = input?.phaseReport;
   const observation = input?.observation;
   let phaseReportKey = null;
@@ -162,7 +222,7 @@ async function persistPhaseAndObservation(db, requestId, input, profileRefs) {
         luc_xac_nhan, co_so_gio, nguon, chat_luong)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) ON CONFLICT (ma_anh_pha) DO NOTHING`,
       [phaseReportKey, requestId, profileRefs?.phaseKeys?.get(report.phaseId) ?? null,
-        report.phaseId ?? null, report.elapsedS ?? null, report.observedAt ?? null,
+        isText(report.phaseId) ? report.phaseId : null, isCount(report.elapsedS) ? report.elapsedS : null, storedTime(report.observedAt),
         "UTC", sourceJson(report.source), report.state === "green" ? "reported" : "uncertain"],
     );
   }
@@ -177,19 +237,18 @@ async function persistPhaseAndObservation(db, requestId, input, profileRefs) {
        ma_qs, phien_ban, luc_do, luc_xet, co_so_gio, nguon, chat_luong, can_tu_van)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'UTC',$10::jsonb,$11,$12)`,
     [surveyId, requestId, profileRowId, observation.nodeId ?? input.profile?.nodeId ?? null,
-      phaseReportKey, observation.id, observationVersion, observation.measuredAt ?? null,
-      observation.evaluatedAt ?? null, sourceJson(observation.source), "received", true],
+      phaseReportKey, observation.id, observationVersion, storedTime(observation.measuredAt),
+      storedTime(observation.evaluatedAt), sourceJson(observation.source), quality, true],
   );
-  for (let index = 0; index < (observation.measurements ?? []).length; index += 1) {
-    const measurement = observation.measurements[index];
+  const measurements = Array.isArray(observation.measurements) ? observation.measurements.map(measurementRow) : [];
+  for (const [index, measurement] of measurements.entries()) {
     await db.query(
       `INSERT INTO so_do_huong(ma_ban_qs, dong, ma_huong, huong_goc, loai_do, gia_tri,
        don_vi, dinh_nghia, tinh_trang, ly_do)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [surveyId, index, profileRefs?.directionKeys?.get(measurement.directionId) ?? null,
-        measurement.directionId ?? null, measurement.metric ?? "queue", measurement.value ?? null,
-        measurement.unit ?? "vehicle", measurement.definition ?? "stopped_at_lane_end",
-        measurement.status ?? "missing", measurement.reason ?? null],
+        measurement.directionId, measurement.metric, measurement.value,
+        measurement.unit, measurement.definition, measurement.status, measurement.reason],
     );
   }
   return surveyId;
@@ -446,31 +505,44 @@ export async function executeE1(db, user, stage, inputPayload) {
     const configRefs = profileErrors.length === 0 ? await saveProfile(tx,requestId,payload.input.profile) : null;
     let surveyId = null;
     let adviceId = null;
-    if (stage === "advice" && !output.errors.length) {
-      surveyId = await persistPhaseAndObservation(tx,requestId,payload.input,configRefs);
-    }
-    if (surveyId && !output.errors.length) {
+    if (stage === "advice" && configRefs && canStoreObservation(payload.input,output.errors)) {
+      const quality = output.result?.origin === "normal" ? "received" : "unusable";
+      surveyId = await persistPhaseAndObservation(tx,requestId,payload.input,configRefs,quality);
       adviceId = id("TV-");
       await tx.query(
         `INSERT INTO tu_van(ma_tu_van,ma_yc,ma_ban_qs,pha_dich,trang_thai,hanh_dong,thoi_luong_s,nghia_thoi_luong,ly_do,can_bo_sung,luc_lap,da_ap_dung)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,now(),false)`,
-        [adviceId,requestId,surveyId,configRefs?.phaseKeys.get(output.result?.targetPhaseId) ?? null,
+        [adviceId,requestId,surveyId,configRefs.phaseKeys.get(output.result?.targetPhaseId) ?? null,
           output.status === "ok" ? "ready" : "blocked",output.result?.action ?? null,
           output.result?.greenTotalS ?? null,output.result?.durationSemantics ?? null,
           output.result?.rationale ?? output.errors[0]?.message ?? null,
-          JSON.stringify(output.errors.map(error=>({code:error.code,path:error.path,fix:error.missingOrFix})))],
+          JSON.stringify([...output.errors,...output.result?.fallbackReasons ?? []].map(error=>({code:error.code,path:error.path,fix:error.missingOrFix})))],
       );
-      if (output.status === "ok") await tx.query(
+      for (const [index, attempt] of output.attempts.entries()) await tx.query(
         `INSERT INTO lan_xet(ma_tu_van,thu_tu,pha_xet,nhanh,hanh_dong,thoi_luong_s,ket_qua,ly_do)
-         VALUES($1,1,$2,'normal',$3,$4,'passed',$5)`,
-        [adviceId,configRefs?.phaseKeys.get(payload.input.phaseReport?.phaseId) ?? null,
-          output.result.action,output.result.greenTotalS,output.result.rationale],
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [adviceId,index+1,configRefs.phaseKeys.get(attempt.phaseId) ?? null,attempt.branch,attempt.action,
+          attempt.greenTotalS,attempt.accepted ? "passed" : "rejected",attempt.reason],
       );
     }
     const reportId = await saveReportAndEvent(tx,requestId,"E1",payload,output,"operational",
       {profileId:payload.input.profile?.id,observationId:payload.input.observation?.id,phaseReportId:payload.input.phaseReport?.id},
       {adviceId});
     output.reportId = reportId;
+  });
+  return output;
+}
+
+export async function executeCandidates(db, user, inputPayload) {
+  const payload = structuredClone(inputPayload);
+  const requestId = id("E1-");
+  payload.input.requestId = requestId;
+  const output = runCandidates(payload);
+  await db.transaction(async tx => {
+    await saveRequest(tx,requestId,"E1",output.stage,payload,output,user.id);
+    const candidateSetId = output.result ? await saveCandidateSet(tx,requestId,payload.input,output.result) : null;
+    output.reportId = await saveReportAndEvent(tx,requestId,"E1",payload,output,"candidate_set",
+      {networkId:payload.input.network?.id,areaId:payload.input.scope?.areaId},{candidateSetId});
   });
   return output;
 }

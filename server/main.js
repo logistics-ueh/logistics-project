@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDatabase } from "./database.js";
 import { authenticate, publicUser, readSession, revokeSession, verifyCsrf } from "./auth.js";
-import { executeE1, executeE2, validateE1Profile, validateE2 } from "./eupor.js";
+import { executeCandidates, executeE1, executeE2 } from "./eupor.js";
+import { reportValidity } from "./validity.js";
 
 const rootDirectory = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
 const port = Number(process.env.PORT ?? 8765);
@@ -102,14 +103,14 @@ function csvField(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-async function insertExportReceipt(database, report, exportId, fileName, checksum, status, reason = null) {
+async function insertExportReceipt(database, report, validity, exportId, fileName, checksum, status, reason = null) {
   await database.transaction(async tx => {
     await tx.query(
       `INSERT INTO lan_xuat(ma_xuat, ma_b_cao, luc_xuat, ten_tep, ma_hoa, tham_chieu_tep,
        trang_thai, ly_do, hieu_luc_luc_xuat, can_cu_luc_xuat)
        VALUES($1,$2,now(),$3,$4,$5,$6,$7,$8,$9::jsonb)`,
       [exportId,report.ma_b_cao,fileName,checksum,reason ? null : fileName,status,reason,
-        report.nhan_hieu_luc,JSON.stringify(report.can_cu_phien_ban)],
+        validity.status,JSON.stringify({basis:report.can_cu_phien_ban,changes:validity.changes,missing:validity.missing})],
     );
     await tx.query(
       `INSERT INTO su_kien(ma_sk,ma_yc,cong_doan,bat_dau,ket_thuc,co_so_gio,trang_thai,
@@ -167,6 +168,7 @@ async function handleApi(request, response, database, url) {
     const routes=new Map([
       ["/api/e1/profile/check",["E1","profile-check"]],
       ["/api/e1/advice",["E1","advice"]],
+      ["/api/e1/candidates",["E1","candidates"]],
       ["/api/e2/compare/check",["E2","compare-check"]],
       ["/api/e2/benefits",["E2","benefit"]],
       ["/api/e2/plans",["E2","plan"]],
@@ -182,7 +184,7 @@ async function handleApi(request, response, database, url) {
         || !body.payload.input || Array.isArray(body.payload.input) || typeof body.payload.input !== "object") {
         throw fail(422,"INVALID_REQUEST","Request must contain a payload object.");
       }
-      const output=role === "E1"
+      const output=stage === "candidates" ? await executeCandidates(database,session.user,body.payload) : role === "E1"
         ? await executeE1(database,session.user,stage,body.payload)
         : await executeE2(database,session.user,stage,body.payload);
       delete output.userId;
@@ -209,7 +211,7 @@ async function handleApi(request, response, database, url) {
       const report=result.rows[0];
       if (!report || !reportForRole(report,session.user)) throw fail(404,"REPORT_NOT_FOUND","Report was not found.");
       const {created_by,vai_tro,...publicReport}=report;
-      return sendJson(response,200,{report:publicReport});
+      return sendJson(response,200,{report:publicReport,validity:await reportValidity(database,report)});
     }
 
     const exportMatch=/^\/api\/reports\/([^/]+)\/export\.csv$/.exec(pathname);
@@ -224,6 +226,9 @@ async function handleApi(request, response, database, url) {
       const payload=snapshot?.payload;
       const output=snapshot?.response;
       if(!payload || !output?.result) throw fail(409,"REPORT_NOT_EXPORTABLE","Stored report has no successful result to export.");
+      const validity=await reportValidity(database,report);
+      const changedParts=[...validity.changes.map(change=>`${change.label}: ${change.saved} → ${change.current}`),
+        ...validity.missing.map(part=>`Không đọc được: ${part}`)].join("; ");
       let rows;
       if(report.vai_tro === "E2" && output.stage === "plan") {
         const resultData=output.result;
@@ -243,11 +248,13 @@ async function handleApi(request, response, database, url) {
             resultData.totalCostVnd,resultData.remainingBudgetVnd,resultData.rationale]];
       } else if(report.vai_tro === "E1" && output.stage === "advice") {
         const resultData=output.result;
-        rows=[["Báo cáo","Yêu cầu","Nút","Pha hiện tại","Hành động đề xuất","Pha đích","Tổng xanh (s)","Xanh còn lại/đề xuất (s)","Vàng chuyển tiếp (s)","Lý do","Nhãn dữ liệu","Nguồn","Phiên bản nguồn","Giả định"],
+        rows=[["Báo cáo","Yêu cầu","Nút","Pha hiện tại","Hành động đề xuất","Pha đích","Tổng xanh (s)","Xanh còn lại/đề xuất (s)","Vàng chuyển tiếp (s)","Lý do","Nhãn dữ liệu","Nguồn","Phiên bản nguồn","Giả định","Loại phương án","Mốc quan sát"],
           [report.ma_b_cao,output.requestId,resultData.nodeId,resultData.currentPhaseId,resultData.action,resultData.targetPhaseId,
             resultData.greenTotalS,resultData.remainingGreenS,resultData.transitionYellowS,resultData.rationale,
-            payload.provenance.kind,payload.provenance.reference,payload.provenance.version,"Khuyến nghị cần người phụ trách xem xét"]];
+            payload.provenance.kind,payload.provenance.reference,payload.provenance.version,"Khuyến nghị cần người phụ trách xem xét",
+            resultData.origin === "fallback" ? `Dự phòng ${resultData.fallbackProgramId}` : "Thường",payload.input.observation.measuredAt]];
       } else throw fail(409,"REPORT_NOT_EXPORTABLE","Report does not contain an exportable E1/E2 result.");
+      rows=rows.map((row,index)=>[...row,...(index ? [validity.label,changedParts] : ["Nhãn hiệu lực lúc xuất","Thành phần đã đổi"])]);
       const csv="\uFEFF"+rows.map(row=>row.map(csvField).join(",")).join("\r\n");
       const bytes=Buffer.from(csv,"utf8");
       const digest=createHash("sha256").update(bytes).digest("hex");
@@ -259,7 +266,7 @@ async function handleApi(request, response, database, url) {
       try {
         await mkdir(exportDirectory,{recursive:true});
         await writeFile(temporaryFile,bytes,{flag:"wx"});
-        await insertExportReceipt(database,report,exportId,fileName,digest,"created");
+        await insertExportReceipt(database,report,validity,exportId,fileName,digest,"created");
         receiptWritten=true;
         await rename(temporaryFile,finalFile);
       } catch (error) {
@@ -274,7 +281,7 @@ async function handleApi(request, response, database, url) {
             );
           }).catch(()=>{});
         } else {
-          await insertExportReceipt(database,report,exportId,fileName,null,"failed","Export file could not be written or recorded.").catch(()=>{});
+          await insertExportReceipt(database,report,validity,exportId,fileName,null,"failed","Export file could not be written or recorded.").catch(()=>{});
         }
         throw fail(500,"EXPORT_FAILED","CSV could not be created and recorded.");
       }

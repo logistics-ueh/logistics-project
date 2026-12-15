@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e1-ung-vien",
+  "role": "E1",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "Mạng mẫu giả định để thử lọc nút ứng viên",
+    "version": "demo-1"
+  },
+  "input": {
+    "requestId": "C1",
+    "network": {
+      "id": "MANG1",
+      "name": "Mạng mẫu",
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ mạng giả định MANG1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:02:00+07:00"
+      },
+      "nodes": [
+        {
+          "nodeId": "A",
+          "name": "Nút A",
+          "areaId": "TUYEN-A",
+          "signalized": true,
+          "signalSource": "Sơ đồ mẫu, giả định"
+        },
+        {
+          "nodeId": "B",
+          "name": "Nút B",
+          "areaId": "TUYEN-B",
+          "signalized": true,
+          "signalSource": "Sơ đồ mẫu, giả định"
+        },
+        {
+          "nodeId": "C",
+          "name": "Nút C",
+          "areaId": "TUYEN-A",
+          "signalized": false,
+          "signalSource": "Sơ đồ mẫu, giả định"
+        },
+        {
+          "nodeId": "D",
+          "name": "Nút D",
+          "areaId": "TUYEN-A",
+          "signalized": true,
+          "signalSource": "Sơ đồ mẫu, giả định"
+        }
+      ]
+    },
+    "scope": {
+      "areaId": "TUYEN-A",
+      "networkId": "MANG1",
+      "networkVersion": "1",
+      "criterion": "existing_signals"
+    },
+    "candidateSet": {
+      "id": "UT1",
+      "source": {
+        "kind": "assumed",
+        "reference": "Tập ứng viên Tuyến mẫu A từ hồ sơ MANG1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:02:00+07:00"
+      }
+    }
+  }
+}

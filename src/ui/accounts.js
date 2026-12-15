@@ -3,6 +3,7 @@ import { icon } from "./icons.js";
 export const areas = {
   E1: {name:"Người phân tích giao thông", label:"Vận hành giao thông", symbol:"signal", views:[
     ["/e1/ho-so","Hồ sơ giao lộ","Xem cấu hình hướng, làn và pha. Kiểm tra hồ sơ trước khi tư vấn.","document"],
+    ["/e1/ung-vien","Giao lộ ứng viên","Lọc các nút có đèn trong phạm vi và xem lý do loại từng nút.","map"],
     ["/e1/quan-sat","Quan sát và khuyến nghị","Xem hàng chờ, pha đang được báo cáo và thời gian xanh đề xuất.","signal"],
   ]},
   E2: {name:"Người lập và xem xét kế hoạch đầu tư", label:"Kế hoạch đầu tư", symbol:"chart", views:[

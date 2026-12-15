@@ -177,7 +177,7 @@ test("server persists workflows, enforces role and CSRF checks, and exports a re
   assert.ok(counts.rows[0].freight_unknown > 0);
   assert.ok(counts.rows[0].freight_error_unknown > 0);
   const observations = await database.query("SELECT count(*)::int AS count, count(DISTINCT phien_ban)::int AS versions FROM bo_quan_sat WHERE ma_qs='QS1'");
-  assert.deepEqual(observations.rows[0], { count: 2, versions: 2 });
+  assert.deepEqual(observations.rows[0], { count: 3, versions: 3 });
   const candidateVersions = await database.query("SELECT count(*)::int AS count FROM tap_ung_vien WHERE ma_tap='T1'");
   assert.equal(candidateVersions.rows[0].count, 2);
   const contexts = await database.query("SELECT count(*)::int AS count FROM boi_canh WHERE ma_ban_tap IN ('T1@1','T1@2')");

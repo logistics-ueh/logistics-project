@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e1-du-phong",
+  "role": "E1",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "Ca thiếu H2 trên hồ sơ HS1 có khai báo chương trình dự phòng giả định DP1",
+    "version": "demo-1"
+  },
+  "input": {
+    "requestId": "O1-DU-PHONG",
+    "profile": {
+      "id": "HS1",
+      "nodeId": "A",
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ cấu hình mẫu HS1, bổ sung chương trình dự phòng giả định DP1",
+        "version": "2",
+        "recordedAt": "2026-12-03T08:01:00+07:00"
+      },
+      "freshnessLimitS": 30,
+      "maxPhaseSkewS": 2,
+      "targetGreenTotalS": 25,
+      "directionIds": [
+        "H1",
+        "H2"
+      ],
+      "lanes": [
+        {
+          "id": "L1",
+          "directionIds": [
+            "H1"
+          ]
+        },
+        {
+          "id": "LN1",
+          "directionIds": [
+            "H2"
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "P1",
+          "minGreenS": 10,
+          "maxGreenS": 40,
+          "directionIds": [
+            "H1",
+            "H2"
+          ]
+        },
+        {
+          "id": "P2",
+          "minGreenS": 8,
+          "maxGreenS": 30,
+          "directionIds": [
+            "H2"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "fromPhaseId": "P1",
+          "toPhaseId": "P2",
+          "yellowS": 3
+        },
+        {
+          "fromPhaseId": "P2",
+          "toPhaseId": "P1",
+          "yellowS": 3
+        }
+      ],
+      "fallback": {
+        "id": "DP1",
+        "steps": [
+          {
+            "phaseId": "P1",
+            "greenTotalS": 25
+          },
+          {
+            "phaseId": "P2",
+            "greenTotalS": 20
+          }
+        ]
+      }
+    },
+    "observation": {
+      "id": "QS1-DU-PHONG",
+      "profileId": "HS1",
+      "profileVersion": "2",
+      "nodeId": "A",
+      "phaseReportId": "AP1-DU-PHONG",
+      "measuredAt": "2026-12-03T08:05:00+07:00",
+      "evaluatedAt": "2026-12-03T08:05:03+07:00",
+      "source": {
+        "kind": "assumed",
+        "reference": "Phiếu mẫu thiếu H2 dùng để thử dự phòng",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      },
+      "measurements": [
+        {
+          "directionId": "H1",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 8,
+          "status": "measured"
+        },
+        {
+          "directionId": "H2",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": null,
+          "status": "missing"
+        }
+      ]
+    },
+    "phaseReport": {
+      "id": "AP1-DU-PHONG",
+      "profileId": "HS1",
+      "profileVersion": "2",
+      "nodeId": "A",
+      "phaseId": "P1",
+      "state": "green",
+      "elapsedS": 12,
+      "observedAt": "2026-12-03T08:05:00+07:00",
+      "source": {
+        "kind": "assumed",
+        "reference": "Bản tin pha mẫu AP1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      }
+    }
+  }
+}

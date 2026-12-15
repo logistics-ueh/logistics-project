@@ -4,8 +4,8 @@ Ngày kiểm tra: 15/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..5
 
 | | Đạt | Một phần | Chưa có | Tổng |
 |---|---|---|---|---|
-| FR | 32 | 15 | 3 | 50 |
-| NFR | 6 | 12 | 2 | 20 |
+| FR | 36 | 14 | 0 | 50 |
+| NFR | 10 | 10 | 0 | 20 |
 
 - **Đạt**: hành vi chính của yêu cầu đã có và đã thử bằng test tự động, ca lỗi hoặc thao tác trên web.
 - **Một phần**: chạy được nhưng còn thiếu phần ghi ở cột bên phải.
@@ -17,17 +17,17 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 
 | Mã | Chức năng | Trạng thái | Ghi chú |
 |---|---|---|---|
-| FR-W5-01 | Tiếp nhận hồ sơ cấu trúc giao lộ | Một phần | Đọc nút, làn, hướng, nguồn và phiên bản. Cờ "có đèn" chưa có trong đầu vào, server tự ghi là có. |
-| FR-W5-02 | Tiếp nhận chương trình pha và quy tắc tư vấn | Đạt | Đọc pha, giới hạn xanh, chuyển tiếp. Phần dự phòng trong hồ sơ được lưu nhưng chưa dùng (xem 20). |
+| FR-W5-01 | Tiếp nhận hồ sơ cấu trúc giao lộ | Một phần | Đọc nút, làn, hướng, nguồn và phiên bản. Cờ "có đèn" đọc từ hồ sơ mạng khi lọc ứng viên, nhưng hồ sơ tư vấn của một nút chưa có cờ này. |
+| FR-W5-02 | Tiếp nhận chương trình pha và quy tắc tư vấn | Đạt | Đọc pha, giới hạn xanh, chuyển tiếp và chương trình dự phòng nếu có. |
 | FR-W5-03 | Kiểm tra tính nhất quán của hồ sơ giao lộ | Đạt | Báo lỗi khi pha trỏ tới hướng lạ, min lớn hơn max, hoặc chuyển tiếp sai. |
 | FR-W5-04 | Công bố phiên bản cấu hình hợp lệ | Đạt | Lưu D1 theo phiên bản. Gửi lại cùng phiên bản với nội dung khác thì bị từ chối. |
-| FR-W5-05 | Xác định giao lộ đủ điều kiện làm ứng viên | Chưa có | Tập ứng viên được chuẩn bị sẵn trong JSON, hệ thống chưa tự lọc nút có đèn. |
-| FR-W5-06 | Công bố tập ứng viên theo phiên bản | Một phần | Lưu D2 có mã, phiên bản, danh sách, phạm vi. Chưa có lý do loại từng nút. |
+| FR-W5-05 | Xác định giao lộ đủ điều kiện làm ứng viên | Đạt | Lọc nút có đèn trong khu vực, ghi lý do cho từng nút. Khu vực không có nút có đèn thì trả tập rỗng hợp lệ. Thiếu khu vực, sai phiên bản hoặc thiếu cờ đèn thì bị chặn. |
+| FR-W5-06 | Công bố tập ứng viên theo phiên bản | Đạt | Lưu D2 có mã, phiên bản, danh sách, phạm vi, hồ sơ mạng và lý do từng nút. Nội dung khác dưới cùng phiên bản bị từ chối, bản cũ giữ nguyên. |
 | FR-W5-07 | Tiếp nhận số đếm hoặc hàng chờ | Một phần | Đọc hàng chờ kèm đơn vị, hướng, mốc, nguồn. Chưa nhận số đếm. |
 | FR-W5-08 | Tiếp nhận trạng thái pha được báo cáo | Đạt | Đọc pha, thời gian đã chạy, mốc xác nhận và nguồn. |
 | FR-W5-09 | Đối chiếu bản tin với cấu hình giao lộ | Đạt | Đối chiếu mã nút, hướng, pha, phiên bản, đơn vị và giờ có độ lệch UTC. |
 | FR-W5-10 | Phân loại giá trị quan sát theo hướng | Đạt | Phân biệt số 0 đã đo, thiếu và sai theo từng hướng. |
-| FR-W5-11 | Lưu bộ quan sát có thể truy vết | Một phần | Bộ hợp lệ được lưu vào D3. Bộ bị chặn chỉ còn trong bản chụp yêu cầu và báo cáo. |
+| FR-W5-11 | Lưu bộ quan sát có thể truy vết | Một phần | Lưu D3 cả bộ hợp lệ lẫn bộ thiếu hoặc sai số đo. Bộ không khớp hồ sơ hoặc thiếu nguồn chỉ còn trong bản chụp yêu cầu. |
 | FR-W5-12 | Ghép hướng quan sát vào nhóm pha | Đạt | Ghép theo hướng phục vụ của pha trong đúng phiên bản hồ sơ. |
 | FR-W5-13 | Tổng hợp hàng chờ theo nhóm pha | Một phần | Cộng mỗi hướng một lần. Khi thiếu hướng, hệ thống nêu hướng thiếu nhưng không trả phần tổng đã quan sát. |
 | FR-W5-14 | Đánh giá chất lượng và độ mới của bản ghi | Đạt | Tính tuổi bản tin, báo quá hạn hoặc hai bản tin lệch mốc. |
@@ -36,7 +36,7 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-17 | Đề xuất giữ pha hoặc chuyển pha | Đạt | So hàng chờ theo pha, hòa điểm thì giữ pha hiện tại. |
 | FR-W5-18 | Xác định thời lượng xanh đề xuất | Đạt | Trả tổng xanh, phần còn lại và vàng chuyển tiếp. |
 | FR-W5-19 | Kiểm tra tính hợp lệ của phương án đèn | Đạt | Kiểm tra lại pha đích, min/max và chuyển tiếp trước khi hiển thị. |
-| FR-W5-20 | Đề xuất phương án dự phòng theo cấu hình | Chưa có | Có chỗ lưu chương trình dự phòng nhưng chưa có bước xét và đề xuất. |
+| FR-W5-20 | Đề xuất phương án dự phòng theo cấu hình | Đạt | Khi hàng chờ không dùng được hoặc phương án thường bị loại, xét chương trình dự phòng trong hồ sơ đúng một lần rồi kiểm tra như phương án thường. Pha hiện tại không đáng tin thì không xét. |
 | FR-W5-21 | Trả trạng thái không đủ điều kiện khuyến nghị | Đạt | Trả trạng thái bị chặn, lý do và dữ liệu cần bổ sung. |
 | FR-W5-22 | Ghi nhật ký tư vấn theo yêu cầu | Một phần | Khuyến nghị được ghi vào D4. Ca bị chặn mới ghi ở báo cáo và thông báo. |
 | FR-W5-23 | Trả khuyến nghị vận hành có căn cứ | Đạt | Hiển thị hành động, thời lượng, lý do, nguồn và nhãn khuyến nghị. |
@@ -61,11 +61,11 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-42 | Lưu và bàn giao phiên bản kết quả đầu tư | Đạt | Lưu D8 và mở lại được qua mã báo cáo. |
 | FR-W5-43 | Tra cứu và xem kết quả tư vấn vận hành | Một phần | Mở lại từ lịch sử. Nội dung đang hiện dạng JSON, chưa tìm theo mã quan sát hoặc mã tư vấn. |
 | FR-W5-44 | Tra cứu và xem phương án đầu tư | Một phần | Mở lại từ lịch sử. Nội dung đang hiện dạng JSON, chưa tìm theo mã và phiên bản. |
-| FR-W5-45 | Xác định tính hiện hành của phương án đầu tư | Chưa có | Chưa so với phiên bản hiện tại để gắn nhãn lịch sử hoặc cần tính lại. |
+| FR-W5-45 | Xác định tính hiện hành của phương án đầu tư | Đạt | Khi mở hoặc xuất, so với dữ liệu mới nhất về cấu hình, tập ứng viên, lần chạy, lợi ích, giá, ngân sách và ràng buộc. Gắn nhãn hiện hành, cần tính lại hoặc chưa xác minh được. |
 | FR-W5-46 | Tổng hợp nguồn và giới hạn của kết quả | Đạt | Có bảng nguồn, điều kiện chạy, giả định và độ phủ. |
 | FR-W5-47 | Trả thông báo kiểm tra theo vai trò | Một phần | Lỗi hiện theo vai trò, kèm trường và cách xử lý. Màn hình chưa hiện mã yêu cầu. |
 | FR-W5-48 | Lưu dấu vết phiên xử lý và sự kiện xuất | Đạt | Ghi yêu cầu, báo cáo, sự kiện và lần xuất vào D9. |
-| FR-W5-49 | Chuẩn bị bảng báo cáo có bối cảnh | Một phần | Bảng có nguồn, đơn vị và phiên bản. Chưa kiểm tra nhãn lịch sử, chưa có bảng riêng cho quan sát và đối chứng. |
+| FR-W5-49 | Chuẩn bị bảng báo cáo có bối cảnh | Một phần | Bảng có nguồn, đơn vị, phiên bản và nhãn hiệu lực. Chưa có bảng riêng cho quan sát và đối chứng. |
 | FR-W5-50 | Xuất tệp CSV và trả trạng thái xuất | Đạt | CSV UTF-8 đúng vai trò, có mã xuất, mã băm và dấu vết. |
 
 ## Yêu cầu phi chức năng
@@ -75,24 +75,24 @@ NFR-W5-01 đến 05 ghi "Một phần" vì đã đo được nhưng nhóm chưa 
 | Mã | Yêu cầu | Trạng thái | Ghi chú |
 |---|---|---|---|
 | NFR-W5-01 | Đo thời gian kiểm tra đầu vào | Một phần | Trung vị 12,7 ms (hồ sơ E1) và 12,1 ms (đối chứng E2). |
-| NFR-W5-02 | Đo thời gian tư vấn | Một phần | Trung vị 11,6 ms (ca thường) và 9,1 ms (thiếu dữ liệu). Chưa có ca dự phòng để đo. |
+| NFR-W5-02 | Đo thời gian tư vấn | Một phần | Đo lại: trung vị 15,1 ms (ca thường), 10,8 ms (thiếu dữ liệu), 10,9 ms (dự phòng). Chưa có ngưỡng được chốt. |
 | NFR-W5-03 | Đo thời gian đánh giá lợi ích | Một phần | Trung vị 12,5 ms với 1 nút. Chưa đo tập lớn hơn. |
 | NFR-W5-04 | Đo quá trình chọn theo quy mô | Một phần | Trung vị 14,3 ms với 1 nút qua HTTP. Riêng bộ giải 16 nút mất khoảng 4 đến 7 ms. |
-| NFR-W5-05 | Đo thời gian mở và xuất | Một phần | Trung vị 3,7 ms khi mở báo cáo và 7,9 ms khi xuất CSV. |
+| NFR-W5-05 | Đo thời gian mở và xuất | Một phần | Đo lại: trung vị 6,5 ms khi mở báo cáo và 10,8 ms khi xuất CSV, đã gồm bước so tính hiện hành. Chưa có ngưỡng được chốt. |
 | NFR-W5-06 | Định danh hồ sơ và phiên bản | Một phần | D1 và D2 từ chối nội dung khác dưới cùng phiên bản. Các kho còn lại tạo mã mới theo yêu cầu, chưa báo trùng. |
 | NFR-W5-07 | Kiểm tra đầy đủ tham chiếu | Đạt | Đã thử hướng lạ, pha của nút khác, nút ngoài tập và giá của gói khác. |
 | NFR-W5-08 | Giữ nghĩa của dữ liệu bằng không và thiếu | Đạt | Đã thử số đo 0, số đo thiếu, giá 0, giá thiếu và lợi ích âm. |
-| NFR-W5-09 | Giữ nguồn và phiên bản có thể truy được | Một phần | Truy được nguồn của kết quả hợp lệ. Ca bị chặn chưa có bản ghi ở từng kho. |
+| NFR-W5-09 | Giữ nguồn và phiên bản có thể truy được | Một phần | Truy được nguồn của kết quả hợp lệ và ca E1 thiếu số đo. Ca E2 bị chặn chưa có bản ghi ở từng kho. |
 | NFR-W5-10 | Đồng nhất cơ sở thời gian khi đánh giá độ mới | Một phần | Mọi mốc phải có độ lệch UTC. Chưa hỗ trợ đồng hồ mô phỏng. |
-| NFR-W5-11 | Kiểm tra cả khuyến nghị thường và dự phòng | Một phần | Đã kiểm tra đường thường. Chưa có đường dự phòng. |
-| NFR-W5-12 | Giới hạn đường dự phòng | Chưa có | Phụ thuộc FR-W5-20. |
+| NFR-W5-11 | Kiểm tra cả khuyến nghị thường và dự phòng | Đạt | Phương án thường và dự phòng dùng chung một bước kiểm tra min/max và chuyển tiếp, có test cho cả hai. |
+| NFR-W5-12 | Giới hạn đường dự phòng | Đạt | Dự phòng được xét tối đa một lần, bị loại thì chặn. Có test và có ghi từng lần xét. |
 | NFR-W5-13 | Xác minh khả năng so sánh và mức đầy đủ | Đạt | Đã thử khác seed, khác mạng, chỉ có xe đã tới và lượt chạy lỗi. |
 | NFR-W5-14 | Đối chiếu phép tính thời gian và tiền | Đạt | Khớp bộ tính tay: 120 trừ 90 bằng 30 giây-xe, 100 trừ 80 bằng 20 triệu. |
 | NFR-W5-15 | Giữ căn cứ cho trạng thái nghiệm | Đạt | Đã thử danh mục rỗng, đồng điểm, vô nghiệm và đối chiếu độc lập. |
 | NFR-W5-16 | Thông báo chỉ rõ vấn đề và cách xử lý | Một phần | Lỗi nêu trường, lý do và cách sửa. Màn hình chưa hiện mã yêu cầu. |
 | NFR-W5-17 | Giữ đúng nội dung theo vai trò | Đạt | Server chặn sai vai trò, Admin chỉ xem, mỗi người chỉ mở được báo cáo của mình. |
 | NFR-W5-18 | Bảo toàn dữ liệu khi lỗi lưu hoặc xuất | Một phần | Lỗi ghi nhiều bảng được hoàn tác và sao lưu cục bộ đã thử. Chưa gây lỗi riêng ở D3, D6, D8, D9 và tạo CSV. |
-| NFR-W5-19 | Đối chiếu thay đổi trên cả đường xem và xuất | Chưa có | Phụ thuộc FR-W5-45. |
-| NFR-W5-20 | Đọc lại tệp báo cáo UTF-8 | Một phần | CSV có BOM UTF-8, đọc đúng tiếng Việt, có nguồn và đơn vị. Chưa có nhãn lịch sử. |
+| NFR-W5-19 | Đối chiếu thay đổi trên cả đường xem và xuất | Đạt | Đã đổi từng thành phần trong test, nhãn đúng ở cả lúc mở và lúc xuất. Báo cáo gốc không bị sửa. |
+| NFR-W5-20 | Đọc lại tệp báo cáo UTF-8 | Đạt | CSV có BOM UTF-8, đọc đúng tiếng Việt, có nguồn, đơn vị và nhãn hiệu lực. |
 
-Cách đo thời gian: mỗi thao tác chạy 20 lần qua HTTP và ghi PGlite trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0), với bộ mẫu 1 nút. Số liệu không gồm vẽ giao diện và sẽ khác khi chạy qua Supabase.
+Cách đo thời gian: mỗi thao tác chạy 20 lần (các dòng ghi "đo lại" là 30 lần) qua HTTP và ghi PGlite trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0), với bộ mẫu 1 nút. Số liệu không gồm vẽ giao diện và sẽ khác khi chạy qua Supabase.

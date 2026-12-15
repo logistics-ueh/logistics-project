@@ -39,6 +39,22 @@
       }
     },
     {
+      "caseId": "e1-du-phong",
+      "role": "E1",
+      "file": "e1-du-phong.json",
+      "expected": {
+        "status": "ok",
+        "result": {"origin": "fallback", "fallbackProgramId": "DP1", "action": "hold", "targetPhaseId": "P1", "greenTotalS": 25, "remainingGreenS": 13}
+      }
+    },
+    {
+      "caseId": "e1-ung-vien",
+      "role": "E1",
+      "workspace": "E1-candidates",
+      "file": "e1-ung-vien.json",
+      "expected": {"status": "ok", "result": {"eligibleNodeIds": ["A", "D"]}}
+    },
+    {
       "caseId": "e2-hop-le",
       "role": "E2",
       "file": "e2-hop-le.json",

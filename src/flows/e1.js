@@ -73,6 +73,23 @@ function validateProfile(profile, errors) {
   }
 }
 
+function validateFallback(profile, errors) {
+  const { fallback } = profile;
+  if (fallback === undefined || fallback === null) return;
+  const path = `${PROFILE}/fallback`;
+  if (!isRecord(fallback) || !isText(fallback.id) || !Array.isArray(fallback.steps) || fallback.steps.length === 0) {
+    errors.push(invalid(path, "Chương trình dự phòng cần mã và danh sách bước pha."));
+    return;
+  }
+  const phaseIds = new Set(Array.isArray(profile.phases) ? profile.phases.map(phase => phase?.id) : []);
+  const seen = new Set();
+  for (const [index, step] of fallback.steps.entries()) {
+    if (!isRecord(step) || !phaseIds.has(step.phaseId) || seen.has(step.phaseId) || !isCount(step.greenTotalS) || step.greenTotalS === 0) {
+      errors.push(invalid(`${path}/steps/${index}`, "Mỗi bước dự phòng cần một pha riêng có trong hồ sơ và tổng xanh là số giây nguyên dương."));
+    } else seen.add(step.phaseId);
+  }
+}
+
 function validateMeasurements(observation, profile, errors) {
   const path = `${OBS}/measurements`;
   if (!Array.isArray(observation.measurements)) {
@@ -133,6 +150,7 @@ export function validateE1Profile(payload) {
   else validateSource(profile.source, `${PROFILE}/source`, errors);
   if (errors.length) return errors;
   validateProfile(profile, errors);
+  validateFallback(profile, errors);
   return errors;
 }
 
@@ -198,35 +216,102 @@ function validAdvice(choice, profile, report) {
     && choice.remainingGreenS === choice.greenTotalS;
 }
 
+// Fallback ignores the queue, so only queue problems may lead to it. The phase report must still be usable.
+function isQueueProblem({ code, path }) {
+  return path.startsWith(`${OBS}/measurements`) || path === `${OBS}/measuredAt`
+    || (code === "PHASE_UNCERTAIN" && path === `${REPORT}/observedAt`);
+}
+
+function proposeFallback(profile, report) {
+  const { steps } = profile.fallback;
+  const currentIndex = steps.findIndex(step => step.phaseId === report.phaseId);
+  if (currentIndex < 0) return null;
+  const hold = report.elapsedS < steps[currentIndex].greenTotalS;
+  const step = hold ? steps[currentIndex] : steps[(currentIndex + 1) % steps.length];
+  return {
+    hold, greenTotalS: step.greenTotalS,
+    phase: profile.phases.find(phase => phase.id === step.phaseId),
+    remainingGreenS: step.greenTotalS - (hold ? report.elapsedS : 0),
+    transition: profile.transitions.find(rule => rule.fromPhaseId === report.phaseId && rule.toPhaseId === step.phaseId),
+  };
+}
+
+function attempt(branch, choice, accepted, reason) {
+  return { branch, phaseId: choice?.phase.id ?? null, action: choice ? (choice.hold ? "hold" : "change") : null,
+    greenTotalS: choice?.greenTotalS ?? null, accepted, reason };
+}
+
+function adviceResult(profile, observation, report, choice, details) {
+  const { phase, hold, greenTotalS, remainingGreenS, transition } = choice;
+  const observedAt = timeMs(observation.measuredAt);
+  const evaluatedAt = timeMs(observation.evaluatedAt);
+  return {
+    kind: "recommendation", nodeId: profile.nodeId, currentPhaseId: report.phaseId,
+    targetPhaseId: phase.id, action: hold ? "hold" : "change",
+    greenTotalS, elapsedS: report.elapsedS, remainingGreenS, applied: false,
+    reportedPhaseState: report.state, durationSemantics: "total_green",
+    transitionYellowS: hold ? null : transition.yellowS,
+    ...details,
+    quality: {
+      inputStatus: details.origin === "fallback" ? "queue_unusable" : "validated",
+      observationAgeS: Number.isFinite(observedAt) ? (evaluatedAt - observedAt) / 1000 : null,
+      phaseReportAgeS: (evaluatedAt - timeMs(report.observedAt)) / 1000,
+    },
+  };
+}
+
+// FR-W5-20: consider the declared program once, then check it with the same rules as normal advice.
+function runFallback(payload, reasons, attempts, basis) {
+  const { profile, observation, phaseReport: report } = payload?.input ?? {};
+  const blocked = (status, reason) => ({
+    ...response(payload, "E1", "advice", reasons, null, basis), fallback: { status, reason }, attempts,
+  });
+  if (!reasons.every(error => error.code === "INVALID_ADVICE" || isQueueProblem(error))) {
+    return blocked("not_eligible", "Không xét dự phòng vì hồ sơ hoặc trạng thái pha hiện tại chưa đủ tin cậy.");
+  }
+  if (!profile.fallback) return blocked("not_configured", "Hồ sơ giao lộ chưa khai báo chương trình dự phòng.");
+  const { id } = profile.fallback;
+  const choice = proposeFallback(profile, report);
+  if (!choice) return blocked("not_applicable", `Chương trình dự phòng ${id} không có pha hiện tại ${report.phaseId}.`);
+  if (!validAdvice(choice, profile, report)) {
+    const reason = `Phương án của chương trình dự phòng ${id} vi phạm giới hạn xanh hoặc chuyển tiếp của hồ sơ.`;
+    attempts.push(attempt("fallback", choice, false, reason));
+    return blocked("rejected", reason);
+  }
+  const rationale = `Dùng chương trình dự phòng ${id} đã khai báo trong hồ sơ, không dựa trên hàng chờ. Phương án đã qua kiểm tra giới hạn xanh và chuyển tiếp.`;
+  attempts.push(attempt("fallback", choice, true, rationale));
+  return {
+    ...response(payload, "E1", "advice", [], adviceResult(profile, observation, report, choice, {
+      origin: "fallback", phaseScores: null, fallbackProgramId: id, fallbackReasons: reasons, rationale,
+    }), basis),
+    fallback: { status: "used", reason: rationale }, attempts,
+  };
+}
+
 export function runE1(payload) {
   const errors = validateE1(payload);
   const { profile, observation, phaseReport: report } = payload?.input ?? {};
   const basis = [profile, observation, report].filter(isRecord);
-  if (errors.length) return response(payload, "E1", "advice", errors, null, basis);
+  if (errors.length) return runFallback(payload, errors, [], basis);
   const queue = new Map(observation.measurements.map(row => [row.directionId, row.value]));
   const scores = Object.fromEntries(profile.phases.map(phase =>
     [phase.id, phase.directionIds.reduce((total, id) => total + queue.get(id), 0)]));
   if (Object.values(scores).some(score => !isCount(score))) {
-    return response(payload, "E1", "advice", [invalid(`${OBS}/measurements`, "Tổng hàng chờ ngoài miền số nguyên an toàn.")], null, basis);
+    return runFallback(payload, [invalid(`${OBS}/measurements`, "Tổng hàng chờ ngoài miền số nguyên an toàn.")], [], basis);
   }
   const choice = propose(profile, report, scores);
   if (!validAdvice(choice, profile, report)) {
-    return response(payload, "E1", "advice", [issue("INVALID_ADVICE", PROFILE,
+    const error = issue("INVALID_ADVICE", PROFILE,
       "Không có phương án giữ hoặc chuyển pha hợp lệ theo cấu hình và thời gian đã chạy.",
-      "Kiểm tra mục tiêu tổng xanh, chuyển tiếp cho phép và bản tin pha.")], null, basis);
+      "Kiểm tra mục tiêu tổng xanh, chuyển tiếp cho phép và bản tin pha.");
+    return runFallback(payload, [error], [attempt("normal", choice, false, error.message)], basis);
   }
-  const { phase, hold, greenTotalS, remainingGreenS, transition } = choice;
-  return response(payload, "E1", "advice", [], {
-    kind: "recommendation", nodeId: profile.nodeId, currentPhaseId: report.phaseId,
-    targetPhaseId: phase.id, action: hold ? "hold" : "change", origin: "normal",
-    greenTotalS, elapsedS: report.elapsedS, remainingGreenS, phaseScores: scores, applied: false,
-    reportedPhaseState: report.state, durationSemantics: "total_green",
-    transitionYellowS: hold ? null : transition.yellowS,
-    quality: {
-      inputStatus: "validated",
-      observationAgeS: (timeMs(observation.evaluatedAt) - timeMs(observation.measuredAt)) / 1000,
-      phaseReportAgeS: (timeMs(observation.evaluatedAt) - timeMs(report.observedAt)) / 1000,
-    },
-    rationale: `${phase.id} đứng đầu trong các pha hợp lệ với ${scores[phase.id]} xe hàng chờ. Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây được giới hạn trong [${phase.minGreenS}, ${phase.maxGreenS}] giây. Khi bằng điểm, ưu tiên giữ pha hiện tại nếu còn hợp lệ.`,
-  }, basis);
+  const { phase } = choice;
+  const rationale = `${phase.id} đứng đầu trong các pha hợp lệ với ${scores[phase.id]} xe hàng chờ. Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây được giới hạn trong [${phase.minGreenS}, ${phase.maxGreenS}] giây. Khi bằng điểm, ưu tiên giữ pha hiện tại nếu còn hợp lệ.`;
+  return {
+    ...response(payload, "E1", "advice", [], adviceResult(profile, observation, report, choice,
+      { origin: "normal", phaseScores: scores, rationale }), basis),
+    fallback: { status: "not_needed", reason: null },
+    attempts: [attempt("normal", choice, true, rationale)],
+  };
 }
