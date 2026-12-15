@@ -30,15 +30,43 @@ test("E1 uses the declared fallback once when the queue is unusable", () => {
   assert.equal(stale.result.origin, "fallback");
 });
 
-test("E1 falls back after normal advice is rejected", () => {
-  const output = runWith(fallbackCase, input => {
-    Object.assign(input.observation.measurements[1], { value: 0, status: "measured" });
+const measured = input => Object.assign(input.observation.measurements[1], { value: 0, status: "measured" });
+
+test("E1 ends at 4.2 without trying the fallback when no normal action exists", () => {
+  const stop = input => {
+    measured(input);
     input.profile.transitions = [];
     input.profile.fallback.steps[0].greenTotalS = 35;
     input.phaseReport.elapsedS = 30;
-  });
+  };
+  const output = runWith(fallbackCase, stop);
+  assert.equal(output.status, "blocked");
+  assert.equal(output.result, null);
+  assert.equal(output.errors[0].code, "NO_NORMAL_ACTION");
+  assert.ok(output.errors[0].missingOrFix);
+  assert.equal(output.fallback.status, "not_considered");
+  assert.equal(output.attempts.filter(item => item.branch === "fallback").length, 0);
+
+  const retry = runWith(fallbackCase, input => { stop(input); input.profile.transitions = structuredClone(fallbackCase.input.profile.transitions); });
+  assert.equal(retry.result.origin, "normal");
+
+  const noDuration = runWith(fallbackCase, input => { measured(input); delete input.profile.targetGreenTotalS; });
+  assert.equal(noDuration.status, "blocked");
+  assert.equal(noDuration.attempts.length, 0);
+});
+
+test("E1 tries the fallback once when 4.3 rejects the normal choice", () => {
+  const payload = structuredClone(fallbackCase);
+  measured(payload.input);
+  const tooLong = profile => ({ phase: profile.phases[0], hold: true, greenTotalS: 99, remainingGreenS: 87 });
+  const output = runE1(payload, tooLong);
   assert.equal(output.result.origin, "fallback");
+  assert.equal(output.result.quality.inputStatus, "validated");
   assert.deepEqual(output.attempts.map(item => [item.branch, item.accepted]), [["normal", false], ["fallback", true]]);
+  payload.input.profile.fallback.steps[0].greenTotalS = 99;
+  const blocked = runE1(payload, tooLong);
+  assert.equal(blocked.status, "blocked");
+  assert.deepEqual(blocked.attempts.map(item => [item.branch, item.accepted]), [["normal", false], ["fallback", false]]);
 });
 
 test("E1 blocks when the fallback is rejected, missing, or the phase is not reliable", () => {

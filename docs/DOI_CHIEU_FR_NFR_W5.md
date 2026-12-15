@@ -33,10 +33,10 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-14 | Đánh giá chất lượng và độ mới của bản ghi | Đạt | Tính tuổi bản tin, báo quá hạn hoặc hai bản tin lệch mốc. |
 | FR-W5-15 | Chuẩn bị bộ đầu vào tư vấn có nhãn | Đạt | Kết quả mang theo nguồn, chất lượng hoặc lý do thiếu. |
 | FR-W5-16 | Xác định điều kiện tư vấn theo pha hiện tại | Đạt | Kiểm tra pha hiện tại, thời gian đã chạy và chuyển tiếp cho phép. |
-| FR-W5-17 | Đề xuất giữ pha hoặc chuyển pha | Đạt | So hàng chờ theo pha, hòa điểm thì giữ pha hiện tại. |
-| FR-W5-18 | Xác định thời lượng xanh đề xuất | Đạt | Trả tổng xanh, phần còn lại và vàng chuyển tiếp. |
+| FR-W5-17 | Đề xuất giữ pha hoặc chuyển pha | Đạt | So hàng chờ theo pha, hòa điểm thì giữ pha hiện tại. Không xác định được hành động thì dừng ở 4.2, báo E1 phần cần bổ sung và không xét dự phòng. |
+| FR-W5-18 | Xác định thời lượng xanh đề xuất | Đạt | Trả tổng xanh, phần còn lại và vàng chuyển tiếp. Thiếu căn cứ thời lượng thì bị chặn, không xét dự phòng. |
 | FR-W5-19 | Kiểm tra tính hợp lệ của phương án đèn | Đạt | Kiểm tra lại pha đích, min/max và chuyển tiếp trước khi hiển thị. |
-| FR-W5-20 | Đề xuất phương án dự phòng theo cấu hình | Đạt | Khi hàng chờ không dùng được hoặc phương án thường bị loại, xét chương trình dự phòng trong hồ sơ đúng một lần rồi kiểm tra như phương án thường. Pha hiện tại không đáng tin thì không xét. |
+| FR-W5-20 | Đề xuất phương án dự phòng theo cấu hình | Đạt | Khi hàng chờ không dùng được hoặc phương án thường bị bác ở 4.3, xét chương trình dự phòng trong hồ sơ đúng một lần rồi kiểm tra như phương án thường. Pha hiện tại không đáng tin thì không xét. |
 | FR-W5-21 | Trả trạng thái không đủ điều kiện khuyến nghị | Đạt | Trả trạng thái bị chặn, lý do và dữ liệu cần bổ sung. |
 | FR-W5-22 | Ghi nhật ký tư vấn theo yêu cầu | Một phần | Khuyến nghị được ghi vào D4. Ca bị chặn mới ghi ở báo cáo và thông báo. |
 | FR-W5-23 | Trả khuyến nghị vận hành có căn cứ | Đạt | Hiển thị hành động, thời lượng, lý do, nguồn và nhãn khuyến nghị. |
@@ -84,8 +84,8 @@ NFR-W5-01 đến 05 ghi "Một phần" vì đã đo được nhưng nhóm chưa 
 | NFR-W5-08 | Giữ nghĩa của dữ liệu bằng không và thiếu | Đạt | Đã thử số đo 0, số đo thiếu, giá 0, giá thiếu và lợi ích âm. |
 | NFR-W5-09 | Giữ nguồn và phiên bản có thể truy được | Một phần | Truy được nguồn của kết quả hợp lệ và ca E1 thiếu số đo. Ca E2 bị chặn chưa có bản ghi ở từng kho. |
 | NFR-W5-10 | Đồng nhất cơ sở thời gian khi đánh giá độ mới | Một phần | Mọi mốc phải có độ lệch UTC. Chưa hỗ trợ đồng hồ mô phỏng. |
-| NFR-W5-11 | Kiểm tra cả khuyến nghị thường và dự phòng | Đạt | Phương án thường và dự phòng dùng chung một bước kiểm tra min/max và chuyển tiếp, có test cho cả hai. |
-| NFR-W5-12 | Giới hạn đường dự phòng | Đạt | Dự phòng được xét tối đa một lần, bị loại thì chặn. Có test và có ghi từng lần xét. |
+| NFR-W5-11 | Kiểm tra cả khuyến nghị thường và dự phòng | Đạt | Phương án thường và dự phòng dùng chung một bước kiểm tra min/max và chuyển tiếp. Ca dừng ở FR 17, 18 ghi 0 lượt xét dự phòng và có thử gửi lại sau khi bổ sung. |
+| NFR-W5-12 | Giới hạn đường dự phòng | Đạt | Dự phòng được xét tối đa một lần, bị loại thì chặn. Quy tắc 4.2 hiện chỉ đưa ra phương án trong giới hạn, nên ca phương án thường bị bác ở 4.3 phải thử bằng một quy tắc giả trong test. |
 | NFR-W5-13 | Xác minh khả năng so sánh và mức đầy đủ | Đạt | Đã thử khác seed, khác mạng, chỉ có xe đã tới và lượt chạy lỗi. |
 | NFR-W5-14 | Đối chiếu phép tính thời gian và tiền | Đạt | Khớp bộ tính tay: 120 trừ 90 bằng 30 giây-xe, 100 trừ 80 bằng 20 triệu. |
 | NFR-W5-15 | Giữ căn cứ cho trạng thái nghiệm | Đạt | Đã thử danh mục rỗng, đồng điểm, vô nghiệm và đối chiếu độc lập. |

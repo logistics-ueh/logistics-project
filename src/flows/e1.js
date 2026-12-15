@@ -253,7 +253,7 @@ function adviceResult(profile, observation, report, choice, details) {
     transitionYellowS: hold ? null : transition.yellowS,
     ...details,
     quality: {
-      inputStatus: details.origin === "fallback" ? "queue_unusable" : "validated",
+      inputStatus: details.fallbackReasons?.some(isQueueProblem) ? "queue_unusable" : "validated",
       observationAgeS: Number.isFinite(observedAt) ? (evaluatedAt - observedAt) / 1000 : null,
       phaseReportAgeS: (evaluatedAt - timeMs(report.observedAt)) / 1000,
     },
@@ -288,7 +288,8 @@ function runFallback(payload, reasons, attempts, basis) {
   };
 }
 
-export function runE1(payload) {
+// chooseAdvice is the 4.2 rule. Tests replace it to check that 4.3 rejects an invalid normal choice.
+export function runE1(payload, chooseAdvice = propose) {
   const errors = validateE1(payload);
   const { profile, observation, phaseReport: report } = payload?.input ?? {};
   const basis = [profile, observation, report].filter(isRecord);
@@ -299,10 +300,21 @@ export function runE1(payload) {
   if (Object.values(scores).some(score => !isCount(score))) {
     return runFallback(payload, [invalid(`${OBS}/measurements`, "Tổng hàng chờ ngoài miền số nguyên an toàn.")], [], basis);
   }
-  const choice = propose(profile, report, scores);
+  const choice = chooseAdvice(profile, report, scores);
+  // FR-W5-17 and 18: without an action or a duration the request ends at 4.2. Fallback is only for a choice rejected at 4.3.
+  if (!choice) {
+    const error = issue("NO_NORMAL_ACTION", `${PROFILE}/transitions`,
+      `Chưa xác định được hành động thường: pha ${report.phaseId} đã xanh ${report.elapsedS} giây, không thể giữ tiếp và chưa có pha nào được phép chuyển tới.`,
+      "Kiểm tra mục tiêu tổng xanh và chuyển tiếp trong hồ sơ, hoặc gửi bản tin pha mới, rồi tạo yêu cầu tư vấn mới.");
+    return {
+      ...response(payload, "E1", "advice", [error], null, basis),
+      fallback: { status: "not_considered", reason: "Lượt tư vấn dừng ở bước đề xuất hành động nên không xét dự phòng." },
+      attempts: [attempt("normal", null, false, error.message)],
+    };
+  }
   if (!validAdvice(choice, profile, report)) {
     const error = issue("INVALID_ADVICE", PROFILE,
-      "Không có phương án giữ hoặc chuyển pha hợp lệ theo cấu hình và thời gian đã chạy.",
+      "Phương án thường vi phạm giới hạn xanh hoặc chuyển tiếp của hồ sơ.",
       "Kiểm tra mục tiêu tổng xanh, chuyển tiếp cho phép và bản tin pha.");
     return runFallback(payload, [error], [attempt("normal", choice, false, error.message)], basis);
   }

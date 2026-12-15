@@ -227,7 +227,7 @@ function resultHtml(route, state, readOnly = false) {
         ...(result.origin === "fallback" ? [["Chương trình dự phòng", result.fallbackProgramId]] : [
           ["Điểm hàng chờ", Object.entries(result.phaseScores).map(([id, count]) => `${id} = ${num(count)} xe`).join(", ")],
           ["Lệch mốc", `${num(Math.abs(result.quality.observationAgeS - result.quality.phaseReportAgeS))} giây`]])])}
-      ${result.origin === "fallback" ? `<p>Không dùng hàng chờ vì:</p><div class="result-error">${errorsHtml(result.fallbackReasons)}</div>` : ""}`;
+      ${result.origin === "fallback" ? `<p>Không dùng phương án thường vì:</p><div class="result-error">${errorsHtml(result.fallbackReasons)}</div>` : ""}`;
   } else {
     if (stage === "plan") {
       const budget = state.payload.input.budget.amountVnd;

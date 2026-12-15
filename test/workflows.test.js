@@ -62,14 +62,25 @@ test("fallback advice and blocked advice are stored with every attempt", async t
   rejected.input.observation.measurements[0].value = "sai";
   assert.equal((await e1.send("/api/e1/advice", rejected)).fallback.status, "rejected");
 
+  const noAction = structuredClone(payload);
+  noAction.input.profile.source.version = "4";
+  noAction.input.observation.profileVersion = noAction.input.phaseReport.profileVersion = "4";
+  Object.assign(noAction.input.observation.measurements[1], { value: 0, status: "measured" });
+  noAction.input.profile.transitions = [];
+  noAction.input.phaseReport.elapsedS = 30;
+  assert.equal((await e1.send("/api/e1/advice", noAction)).errors[0].code, "NO_NORMAL_ACTION");
+  const observation = await database.query("SELECT chat_luong, count(*)::int AS n FROM bo_quan_sat GROUP BY 1 ORDER BY 1");
+  assert.deepEqual(observation.rows, [{ chat_luong: "received", n: 1 }, { chat_luong: "unusable", n: 2 }]);
+
   const attempts = await database.query(
     `SELECT t.trang_thai, x.nhanh, x.ket_qua, x.thoi_luong_s FROM lan_xet x JOIN tu_van t USING(ma_tu_van) ORDER BY t.luc_lap`);
   assert.deepEqual(attempts.rows, [
     { trang_thai: "ready", nhanh: "fallback", ket_qua: "passed", thoi_luong_s: 25 },
     { trang_thai: "blocked", nhanh: "fallback", ket_qua: "rejected", thoi_luong_s: 99 },
+    { trang_thai: "blocked", nhanh: "normal", ket_qua: "rejected", thoi_luong_s: null },
   ]);
   const statuses = await database.query("SELECT tinh_trang, count(*)::int AS n FROM so_do_huong GROUP BY 1 ORDER BY 1");
-  assert.deepEqual(statuses.rows, [{ tinh_trang: "invalid", n: 1 }, { tinh_trang: "measured", n: 1 }, { tinh_trang: "missing", n: 2 }]);
+  assert.deepEqual(statuses.rows, [{ tinh_trang: "invalid", n: 1 }, { tinh_trang: "measured", n: 3 }, { tinh_trang: "missing", n: 2 }]);
 });
 
 test("a published candidate set keeps its reasons and can be used by E2", async t => {

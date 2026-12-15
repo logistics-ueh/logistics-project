@@ -506,7 +506,8 @@ export async function executeE1(db, user, stage, inputPayload) {
     let surveyId = null;
     let adviceId = null;
     if (stage === "advice" && configRefs && canStoreObservation(payload.input,output.errors)) {
-      const quality = output.result?.origin === "normal" ? "received" : "unusable";
+      const problems = output.result?.fallbackReasons ?? output.errors;
+      const quality = problems.every(error => ["NO_NORMAL_ACTION","INVALID_ADVICE"].includes(error.code)) ? "received" : "unusable";
       surveyId = await persistPhaseAndObservation(tx,requestId,payload.input,configRefs,quality);
       adviceId = id("TV-");
       await tx.query(
