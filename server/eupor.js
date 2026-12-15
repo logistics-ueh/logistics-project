@@ -403,13 +403,13 @@ async function savePlan(db, requestId, payload, output, comparison, benefitSet) 
   for (const nodeId of output.result.selectedNodeIds ?? []) {
     await db.query("INSERT INTO nut_duoc_chon(ma_ban_pa,ma_nut) VALUES($1,$2)", [idPlan,nodeId]);
   }
-  if (output.result.enumeration.candidateCount <= 3 && output.status === "ok") {
-    const checked = output.result.enumeration.subsetsExamined;
+  const { crossCheck } = output.result;
+  if (crossCheck.status === "matched") {
     await db.query(
       `INSERT INTO doi_chieu_nho(ma_ban_pa,so_ung_vien,so_tap_da_xet,so_tap_hop_le,ket_qua,can_cu)
-       VALUES($1,$2,$3,$4,'recorded',$5) ON CONFLICT DO NOTHING`,
-      [idPlan,output.result.enumeration.candidateCount,checked,output.result.enumeration.feasibleSubsets,
-        "Every subset was explicitly evaluated by the deterministic enumerator."],
+       VALUES($1,$2,$3,$4,'matched',$5) ON CONFLICT DO NOTHING`,
+      [idPlan,crossCheck.candidateCount,crossCheck.subsetsExamined,crossCheck.feasibleSubsets,
+        "Every subset was evaluated separately from the plan solver and gave the same plan."],
     );
   }
   return idPlan;

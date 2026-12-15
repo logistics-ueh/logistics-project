@@ -104,4 +104,3 @@ export async function revokeSession(database, token, now = new Date()) {
   );
   return result.rowCount === 1;
 }
-

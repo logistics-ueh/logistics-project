@@ -11,10 +11,10 @@ This branch adds a persistent PostgreSQL-compatible data layer and a Node.js API
 - Each version attached to a source record must be a positive integer. Dataset-level labels such as `R6` remain separate provenance labels.
 - Existing D1/D2 rows created before content fingerprints were added are marked `legacy-unverified`. Submit them as a new source version before using them in a new plan.
 - E1 can validate a profile, produce a queue-based phase recommendation, and save its inputs, advice, report, and D9 events.
-- E2 can validate imported comparison data, calculate per-node time-loss benefits, and enumerate every investment subset for up to three candidates. Missing complete freight metrics remain marked as unavailable.
+- E2 can validate imported comparison data, calculate per-node time-loss benefits, and find the best portfolio for up to 16 candidates. Sets of up to three are also cross-checked by a separate full enumeration. Missing complete freight metrics remain marked as unavailable.
 - The API enforces E1, E2, and read-only Admin permissions on the server. It supports report history and retrieval plus UTF-8 CSV exports with D9 export receipts and events.
 
-The web app currently receives prepared JSON samples or user-provided JSON. It does not import SUMO networks, routes, camera video, or TripInfo files. It does not launch or control SUMO runs. The E1 response is a recommendation for review and does not switch a real signal controller or enter a live Fixed-time fallback. This branch therefore adds persistence and application endpoints, not the full SUMO experiment system described by all 50 FRs.
+The web app currently receives prepared JSON samples or user-provided JSON. It does not import SUMO networks, routes, camera video, or TripInfo files. It does not launch or control SUMO runs. The E1 response is a recommendation for review and does not switch a real signal controller or propose a fallback program yet. SUMO is used offline to prepare comparison data and is outside this application.
 
 ## Run locally
 
@@ -57,13 +57,14 @@ npm test
 npm run bench
 ```
 
-The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 writes and reports, server-side role and CSRF rejection, report privacy, CSV recording, and small E2 enumeration cases. The benchmark measures the E2 logic for three nodes only. It excludes HTTP, database writes, SUMO execution, and browser rendering, so its timing is not an acceptance result for the workbook's system-wide NFRs.
+The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 writes and reports, server-side role and CSRF rejection, report privacy, CSV recording, and small E2 enumeration cases. The benchmark measures the E2 logic for 3, 8, and 16 nodes. It excludes HTTP, database writes, SUMO execution, and browser rendering, so its timing is not an acceptance result for the NFRs.
 
-## Known implementation limits against the V2 requirements
+## Requirement status
 
-- SUMO network/route validation, run lifecycle, fixed-time execution, controller selection, command application, live failure fallback, observation occlusion experiments, and TripInfo import are not implemented here.
-- The current benefits API accepts previously calculated run metrics. It does not calculate all FR-029/030 measures from SUMO output.
-- The current CSV route exports E1 advice and E2 plans. It is not the FR-050 generic simulation-run and run-pair export.
-- Report history is available. Scenario and simulation-run browsing/search (including FR-043 and FR-052) are still absent.
-- NFR timing targets for CSV, SUMO, controller response, observation generation, metrics, UI tables, and exports have not been measured against their stated acceptance datasets.
-- Database recovery has a local PGlite persistence check. A managed Supabase backup/restore has not been exercised.
+[docs/DOI_CHIEU_FR_NFR_W5.md](docs/DOI_CHIEU_FR_NFR_W5.md) lists the status of all 50 FRs and 20 NFRs in the current W5 set, in Vietnamese. The main gaps are:
+
+- FR-W5-05: candidate nodes are supplied in the input and are not filtered by the application.
+- FR-W5-20: fallback programs can be stored but are not evaluated or proposed.
+- FR-W5-45: saved plans are not marked as outdated when their source data changes.
+- NFR-W5-01 to 05: response times were measured locally, but no thresholds have been agreed.
+- Managed Supabase backup and restore has not been exercised.

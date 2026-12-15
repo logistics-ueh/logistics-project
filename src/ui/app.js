@@ -30,6 +30,9 @@ const locationRoute = () => location.hash.slice(1) || "/";
 let fixtures = [];
 let opener;
 let reportHistory = [];
+const reportKinds = { operational: "Vận hành", comparison: "Đối chứng và lợi ích", investment: "Đầu tư" };
+const reportStates = { ok: "Có kết quả", blocked: "Bị chặn" };
+const label = (labels, value) => show(labels[value] ?? value);
 
 function active() {
   const route = locationRoute();
@@ -240,7 +243,7 @@ function dashboard(account) {
     ["Lần chạy mốc", sample.baseline?.id, "Mốc để tính lợi ích", "pulse"],
   ];
   const historyPanel = `<section class="panel report-history"><h2>Lịch sử báo cáo</h2>
-    ${reportHistory.length ? `<ul>${reportHistory.map(row => `<li><button type="button" class="history-link" data-report-id="${show(row.ma_b_cao)}"><strong>${show(row.loai_bao_cao)}</strong><span>${show(row.ma_b_cao)} · ${show(row.trang_thai)}</span></button></li>`).join("")}</ul>` : '<p>Chưa có báo cáo đã lưu.</p>'}</section>`;
+    ${reportHistory.length ? `<ul>${reportHistory.map(row => `<li><button type="button" class="history-link" data-report-id="${show(row.ma_b_cao)}"><strong>${label(reportKinds, row.loai_bao_cao)} · ${label(reportStates, row.trang_thai)}</strong><span>${show(row.ma_b_cao)}</span></button></li>`).join("")}</ul>` : '<p>Chưa có báo cáo đã lưu.</p>'}</section>`;
   return `<div class="workspace">${sidebar(account,"/dashboard")}
     <main id="main" class="work-main route-enter dashboard" tabindex="-1">
       <div class="topline"><span>EUPOR / ${account.role} / Dashboard</span>${pill("Đã xác thực")}</div>
@@ -392,7 +395,7 @@ app.addEventListener("click", async event => {
       const response = await apiRequest(`/api/reports/${encodeURIComponent(reportLink.dataset.reportId)}`);
       const { report } = await response.json();
       const snapshot = report.ban_chup_bang;
-      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Trạng thái ${show(report.trang_thai)} · Tạo lúc ${show(report.moc_chot)}</p><pre>${show(JSON.stringify(snapshot?.response ?? report, null, 2))}</pre>`);
+      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Trạng thái: ${label(reportStates, report.trang_thai)} · Tạo lúc ${show(report.moc_chot)}</p><pre>${show(JSON.stringify(snapshot?.response ?? report, null, 2))}</pre>`);
     } catch (error) {
       openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
     }
@@ -520,12 +523,16 @@ app.addEventListener("submit", async event => {
   const {username,password} = event.target.elements;
   const button = event.target.querySelector("[type='submit']");
   button.disabled = true;
-  const account = await authenticate(username.value,password.value).catch(() => null);
+  let loginMessage = "";
+  const account = await authenticate(username.value,password.value).catch(failure => {
+    loginMessage = failure instanceof TypeError ? "Không kết nối được máy chủ." : failure.message;
+    return null;
+  });
   password.value = "";
   button.disabled = false;
   if (!account) {
     const error = document.querySelector("#login-error");
-    error.textContent = "Tên tài khoản hoặc mật khẩu không đúng, hoặc máy chủ chưa sẵn sàng.";
+    error.textContent = loginMessage;
     error.hidden = false;
     password.focus();
     return;

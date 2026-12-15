@@ -16,6 +16,21 @@ const roleNames = { E1: areas.E1.name, E2: areas.E2.name, Admin: "Quản trị v
 
 let signedInAccount = null;
 let csrfToken = null;
+const serverMessages = {
+  UNAUTHENTICATED: "Phiên đăng nhập đã hết. Hãy đăng nhập lại.",
+  LOGIN_RATE_LIMIT: "Đăng nhập sai quá nhiều lần. Hãy thử lại sau 15 phút.",
+  LOGIN_FAILED: "Tên tài khoản hoặc mật khẩu không đúng.",
+  CSRF_REJECTED: "Không xác minh được yêu cầu. Hãy tải lại trang rồi thử lại.",
+  ORIGIN_REJECTED: "Yêu cầu không đến từ trang EUPOR.",
+  READ_ONLY_ROLE: "Tài khoản quản trị chỉ được xem.",
+  ROLE_FORBIDDEN: "Vai trò này không được dùng chức năng đang chọn.",
+  IMMUTABLE_VERSION_CONFLICT: "Nội dung đã đổi nhưng số phiên bản vẫn như cũ. Bản đã lưu được giữ nguyên. Hãy tăng số phiên bản của nguồn rồi gửi lại.",
+  REPORT_NOT_FOUND: "Không tìm thấy báo cáo.",
+  REPORT_NOT_EXPORTABLE: "Báo cáo này không có kết quả để xuất CSV.",
+  EXPORT_FAILED: "Không tạo hoặc không ghi nhận được tệp CSV.",
+  PAYLOAD_TOO_LARGE: "Dữ liệu gửi lên quá lớn.",
+};
+const defaultServerMessage = "Không thể thực hiện thao tác trên máy chủ.";
 const mutatingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export function currentAccount() {
@@ -33,7 +48,7 @@ export async function apiRequest(url, options = {}) {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw Object.assign(new Error(body?.error?.message ?? "Không thể thực hiện thao tác trên máy chủ."), {
+    throw Object.assign(new Error(serverMessages[body?.error?.code] ?? defaultServerMessage), {
       status: response.status,
       code: body?.error?.code ?? "REQUEST_FAILED",
     });
@@ -64,7 +79,10 @@ export async function authenticate(username, password) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ username, password }),
   });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(serverMessages[body?.error?.code] ?? defaultServerMessage);
+  }
   const result = await response.json();
   csrfToken = result.csrfToken;
   const role = result.user.role;

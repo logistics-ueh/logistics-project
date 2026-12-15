@@ -77,7 +77,8 @@ export async function applyMigrations(database) {
 
   for (const file of files) {
     const sql = await readFile(path.join(migrationDirectory, file), "utf8");
-    const checksum = createHash("sha256").update(sql).digest("hex");
+    // Git may check the file out with CRLF or LF. Both must give the same checksum.
+    const checksum = createHash("sha256").update(sql.replaceAll("\r\n", "\n")).digest("hex");
     const existingChecksum = applied.get(file);
     if (existingChecksum) {
       if (existingChecksum !== checksum) throw new Error("Applied migration was modified: " + file);

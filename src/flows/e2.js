@@ -2,7 +2,8 @@ import { byId, invalid, isCount, isNonnegative, isRecord, isText, issue, respons
 
 const BASELINE = "/input/baseline";
 const CANDIDATES = "/input/candidates";
-const MAX_PLAN_CANDIDATES = 3;
+const MAX_PLAN_CANDIDATES = 16;
+const MAX_CROSS_CHECK_CANDIDATES = 3;
 const MILLI_PER_VEHICLE_SECOND = 1000;
 const CONDITION_TEXT = {
   networkId: "mạng", baseConfigId: "cấu hình nền", demandId: "nhu cầu",
@@ -283,29 +284,58 @@ function compareIds(left, right) {
   return left.length - right.length;
 }
 
+function isBetterPlan(plan, best) {
+  return !best || plan.benefit > best.benefit || (plan.benefit === best.benefit
+    && (plan.cost < best.cost || (plan.cost === best.cost && compareIds(plan.ids, best.ids) < 0)));
+}
+
 function choosePlan(input, benefits) {
   const byNode = new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
-  const candidates = [...input.candidates]
+  const candidates = input.candidates.filter(candidate => !candidate.excluded)
     .sort((left, right) => byId(left.nodeId, right.nodeId));
   const budget = input.budget.amountVnd;
+  const selected = [];
   let best = null;
-  let feasibleSubsets = 0;
-  const subsetCount = 2 ** candidates.length;
-  for (let mask = 0; mask < subsetCount; mask += 1) {
-    const selected = candidates.filter((candidate, index) => (mask & (1 << index)) !== 0);
-    if (candidates.some(candidate => (candidate.required && !selected.includes(candidate))
-      || (candidate.excluded && selected.includes(candidate)))) continue;
-    const cost = selected.reduce((total, candidate) => total + candidate.cost.amountVnd, 0);
-    if (cost > budget) continue;
-    feasibleSubsets += 1;
-    const benefit = selected.reduce((total, candidate) => total + byNode.get(candidate.nodeId), 0);
-    const ids = selected.map(candidate => candidate.nodeId);
-    if (!best || benefit > best.benefit || (benefit === best.benefit
-      && (cost < best.cost || (cost === best.cost && compareIds(ids, best.ids) < 0)))) {
-      best = { ids, cost, benefit };
+  function visit(index, cost, benefit) {
+    if (index === candidates.length) {
+      const plan = { ids: [...selected], cost, benefit };
+      if (isBetterPlan(plan, best)) best = plan;
+      return;
+    }
+    const candidate = candidates[index];
+    if (!candidate.required) visit(index + 1, cost, benefit);
+    if (candidate.cost.amountVnd <= budget - cost) {
+      selected.push(candidate.nodeId);
+      visit(index + 1, cost + candidate.cost.amountVnd, benefit + byNode.get(candidate.nodeId));
+      selected.pop();
     }
   }
-  return { plan: best, subsetsExamined: subsetCount, feasibleSubsets };
+  visit(0, 0, 0);
+  return best;
+}
+
+// FR-W5-40: second method for small sets. It shares only the tie-break rule with choosePlan.
+export function crossCheckPlan(input, benefits, plan) {
+  const candidateCount = input.candidates.length;
+  if (candidateCount > MAX_CROSS_CHECK_CANDIDATES) return { status: "not_applicable", candidateCount };
+  const byNode = new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
+  const subsetsExamined = 2 ** candidateCount;
+  let feasibleSubsets = 0;
+  let best = null;
+  for (let mask = 0; mask < subsetsExamined; mask += 1) {
+    const isSelected = index => (mask & (1 << index)) !== 0;
+    if (input.candidates.some((candidate, index) => isSelected(index) ? candidate.excluded : candidate.required)) continue;
+    const chosen = input.candidates.filter((candidate, index) => isSelected(index));
+    const cost = chosen.reduce((total, candidate) => total + candidate.cost.amountVnd, 0);
+    if (cost > input.budget.amountVnd) continue;
+    feasibleSubsets += 1;
+    const option = { ids: chosen.map(candidate => candidate.nodeId).sort(byId), cost,
+      benefit: chosen.reduce((total, candidate) => total + byNode.get(candidate.nodeId), 0) };
+    if (isBetterPlan(option, best)) best = option;
+  }
+  const matched = plan === null || best === null ? plan === best
+    : plan.cost === best.cost && plan.benefit === best.benefit && compareIds(plan.ids, best.ids) === 0;
+  return { status: matched ? "matched" : "mismatched", candidateCount, subsetsExamined, feasibleSubsets };
 }
 
 export function evaluateE2(payload) {
@@ -330,7 +360,10 @@ export function runE2(payload) {
   if (!Number.isSafeInteger(absoluteBenefitMilli)) {
     return response(payload, "E2", "plan", [invalid(CANDIDATES, "Tổng trị tuyệt đối lợi ích vượt miền số nguyên an toàn ở độ chính xác 0,001 giây-xe.")], null, basis);
   }
-  const { plan, subsetsExamined, feasibleSubsets } = choosePlan(input, benefits);
+  const plan = choosePlan(input, benefits);
+  const crossCheck = crossCheckPlan(input, benefits, plan);
+  if (crossCheck.status === "mismatched") return response(payload, "E2", "plan", [issue("PLAN_CHECK_FAILED", CANDIDATES,
+    "Phương án không khớp khi đối chiếu bằng cách duyệt độc lập mọi tập con.", "Kiểm tra bộ giải trước khi sử dụng kết quả.")], null, basis);
   if (!plan) return response(payload, "E2", "plan", [issue("NO_FEASIBLE_PLAN", "/input/budget/amountVnd",
     "Ngân sách không đủ cho các nút bắt buộc.", "Kiểm tra tổng giá nhóm bắt buộc hoặc điều chỉnh ngân sách.")], null, basis);
   const selected = new Set(plan.ids);
@@ -347,7 +380,7 @@ export function runE2(payload) {
   }
   return response(payload, "E2", "plan", [], {
     kind: "investment_plan", contextId: input.contextId, coverage: coverage(input),
-    enumeration: { candidateCount: input.candidates.length, subsetsExamined, feasibleSubsets },
+    crossCheck,
     benefits: displayBenefits(benefits), selectedNodeIds: plan.ids,
     totalCostVnd, remainingBudgetVnd, totalBenefitVehicleS: totalBenefitMilli / MILLI_PER_VEHICLE_SECOND,
     benefitUnit: "vehicle_second", interpretation: "estimated",

@@ -7,38 +7,37 @@ const input = payload.input;
 input.contextId = "BC-BENCH";
 input.candidateSetId = "T-BENCH";
 input.candidateSet.id = "T-BENCH";
-input.candidateSet.nodeIds = ["A", "B", "C"];
 input.baseline.contextId = "BC-BENCH";
 input.baseline.candidateSetId = "T-BENCH";
-input.candidates = ["A", "B", "C"].map((nodeId, index) => {
-  const candidate = structuredClone(input.candidates[0]);
-  const packageId = `G-${nodeId}`;
-  candidate.nodeId = nodeId;
-  candidate.packageId = packageId;
-  candidate.cost.nodeId = nodeId;
-  candidate.cost.packageId = packageId;
-  candidate.trial.id = `TRIAL-${nodeId}`;
-  candidate.trial.contextId = "BC-BENCH";
-  candidate.trial.candidateSetId = "T-BENCH";
-  candidate.trial.upgradedNodeId = nodeId;
-  candidate.trial.packageId = packageId;
-  candidate.trial.metrics.totalTimeLossVehicleS += index * 10;
-  return candidate;
-});
+const template = input.candidates[0];
 
-const runs = [];
-for (let index = 0; index < 3; index += 1) {
-  const start = performance.now();
-  const result = runE2(payload);
-  if (result.status !== "ok" || result.result.enumeration.subsetsExamined !== 8) {
-    throw new Error("Three-candidate E2 benchmark input failed validation or subset enumeration.");
-  }
-  runs.push(Number((performance.now() - start).toFixed(3)));
+function candidate(index) {
+  const copy = structuredClone(template);
+  const nodeId = `N${String(index).padStart(2, "0")}`;
+  const packageId = `G-${nodeId}`;
+  Object.assign(copy, { nodeId, packageId });
+  Object.assign(copy.cost, { nodeId, packageId });
+  Object.assign(copy.trial, { id: `TRIAL-${nodeId}`, contextId: "BC-BENCH", candidateSetId: "T-BENCH",
+    upgradedNodeId: nodeId, packageId });
+  copy.trial.metrics.totalTimeLossVehicleS += index;
+  return copy;
 }
+
+const results = [3, 8, 16].map(candidateCount => {
+  input.candidates = Array.from({ length: candidateCount }, (_, index) => candidate(index));
+  input.candidateSet.nodeIds = input.candidates.map(item => item.nodeId);
+  input.budget.amountVnd = template.cost.amountVnd * candidateCount;
+  const milliseconds = [];
+  for (let run = 0; run < 5; run += 1) {
+    const start = performance.now();
+    const output = runE2(payload);
+    milliseconds.push(Number((performance.now() - start).toFixed(3)));
+    if (output.status !== "ok") throw new Error(`E2 benchmark failed for ${candidateCount} candidates.`);
+  }
+  return { candidateCount, milliseconds };
+});
 process.stdout.write(JSON.stringify({
-  label: "Local deterministic E2 logic only. Excludes HTTP, database writes, SUMO and frontend rendering.",
-  candidateCount: 3,
-  subsetsPerRun: 8,
-  targetMilliseconds: 5000,
-  milliseconds: runs,
+  label: "Local E2 logic only. Excludes HTTP, database writes, SUMO and browser rendering. NFR-W5-04 has no agreed threshold yet.",
+  node: process.version,
+  results,
 }, null, 2) + "\n");
