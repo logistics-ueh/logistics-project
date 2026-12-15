@@ -5,7 +5,7 @@ Ngày kiểm tra: 15/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..5
 | | Đạt | Một phần | Chưa có | Tổng |
 |---|---|---|---|---|
 | FR | 50 | 0 | 0 | 50 |
-| NFR | 15 | 5 | 0 | 20 |
+| NFR | 20 | 0 | 0 | 20 |
 
 - **Đạt**: hành vi chính của yêu cầu đã có và đã thử bằng test tự động, ca lỗi hoặc thao tác trên web.
 - **Một phần**: chạy được nhưng còn thiếu phần ghi ở cột bên phải.
@@ -70,15 +70,15 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 
 ## Yêu cầu phi chức năng
 
-NFR-W5-01 đến 05 ghi "Một phần" vì đã đo được nhưng nhóm chưa chốt ngưỡng.
+NFR-W5-01 đến 05: nhóm chốt ngưỡng ngày 15/12/2026, mỗi lần chạy phải xử lý xong ở máy chủ **dưới 1 giây (1000 ms)**. Con số dưới đây là trung vị của 30 lần chạy.
 
 | Mã | Yêu cầu | Trạng thái | Ghi chú |
 |---|---|---|---|
-| NFR-W5-01 | Đo thời gian kiểm tra đầu vào | Một phần | Trung vị 10,4 ms (hồ sơ E1). Đối chứng E2: 14,7 ms với 1 nút, 26,4 ms với 4 nút, 81,2 ms với 16 nút. |
-| NFR-W5-02 | Đo thời gian tư vấn | Một phần | Trung vị 12,9 ms (ca thường), 13,0 ms (thiếu dữ liệu), 12,6 ms (dự phòng), quy mô 2 hướng và 2 pha. |
-| NFR-W5-03 | Đo thời gian đánh giá lợi ích | Một phần | Trung vị 21,0 ms với 1 nút, 43,4 ms với 4 nút, 135,2 ms với 16 nút, đều có nhóm xe hàng. |
-| NFR-W5-04 | Đo quá trình chọn theo quy mô | Một phần | Trung vị 29,1 ms (1 nút), 52,7 ms (3 nút, có đối chiếu độc lập), 67,0 ms (4 nút), 198,6 ms (16 nút). |
-| NFR-W5-05 | Đo thời gian mở và xuất | Một phần | Mở báo cáo: 3,8 ms (E1), 27,2 ms (E2, 16 nút). Xuất CSV: 7,4 ms (E1), 32,1 ms (E2, 16 nút). |
+| NFR-W5-01 | Đo thời gian kiểm tra đầu vào | Đạt | Hồ sơ E1: 8,9 ms. Đối chứng E2: 10,9 ms (1 nút), 21,0 ms (4 nút), 64,1 ms (16 nút). Điều kiện đầu tư có ngân sách sai, 16 nút: 92,1 ms. Chậm nhất 103,8 ms. Kiểm tra quan sát nằm trong thời gian tư vấn ở NFR-W5-02. |
+| NFR-W5-02 | Đo thời gian tư vấn | Đạt | 9,9 ms (ca thường), 10,3 ms (thiếu dữ liệu, bị chặn), 9,9 ms (dự phòng), quy mô 2 hướng và 2 pha. Chậm nhất 39,9 ms. |
+| NFR-W5-03 | Đo thời gian đánh giá lợi ích | Đạt | 18,4 ms (1 nút), 40,8 ms (4 nút), 124,6 ms (16 nút), đều có nhóm xe hàng. Chậm nhất 134,6 ms. |
+| NFR-W5-04 | Đo quá trình chọn theo quy mô | Đạt | 26,4 ms (1 nút), 49,4 ms (3 nút, có đối chiếu độc lập), 64,4 ms (4 nút), 188,0 ms (16 nút). Ca nặng nhất là 16 nút, đủ tiền cho mọi nút: 217,2 ms, chậm nhất 254,0 ms. Có đo riêng bước kiểm tra, tính lợi ích, tìm, kiểm tra lại và đối chiếu; bước tìm với 16 nút mất 2,5 ms. |
+| NFR-W5-05 | Đo thời gian mở và xuất | Đạt | Mở báo cáo: 2,2 ms (E1), 32,0 ms (E2, 16 nút). Xuất CSV: 4,9 ms (E1), 34,9 ms (E2, 16 nút), 32,9 ms khi không ghi được tệp. Chậm nhất 41,5 ms. |
 | NFR-W5-06 | Định danh hồ sơ và phiên bản | Đạt | D1 và D2 từ chối nội dung khác dưới cùng phiên bản. Quan sát, bản tin pha, lần chạy và ngân sách thì giữ bản đầu, lưu bản mới riêng theo yêu cầu và báo rõ trên màn hình. |
 | NFR-W5-07 | Kiểm tra đầy đủ tham chiếu | Đạt | Đã thử hướng lạ, pha của nút khác, nút ngoài tập và giá của gói khác. |
 | NFR-W5-08 | Giữ nghĩa của dữ liệu bằng không và thiếu | Đạt | Đã thử số đo 0, số đo thiếu, giá 0, giá thiếu và lợi ích âm. |
@@ -95,4 +95,6 @@ NFR-W5-01 đến 05 ghi "Một phần" vì đã đo được nhưng nhóm chưa 
 | NFR-W5-19 | Đối chiếu thay đổi trên cả đường xem và xuất | Đạt | Đã đổi từng thành phần trong test, nhãn đúng ở cả lúc mở và lúc xuất. Báo cáo gốc không bị sửa. |
 | NFR-W5-20 | Đọc lại tệp báo cáo UTF-8 | Đạt | CSV có BOM UTF-8, đọc đúng tiếng Việt, có nguồn, đơn vị và nhãn hiệu lực. |
 
-Cách đo thời gian: chạy `npm run bench:http`, mỗi thao tác 30 lần qua HTTP, gồm kiểm tra và ghi PGlite trong bộ nhớ, trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0). Lệnh này cũng in kích thước dữ liệu, mức 95% và lần chậm nhất; lần chậm nhất trong đợt đo là 289,1 ms. Số liệu không gồm vẽ giao diện và đường mạng, nên trên Render sẽ khác.
+Cách đo thời gian: chạy `npm run bench:http`, 21 thao tác, mỗi thao tác 30 lần qua HTTP, gồm kiểm tra và ghi PGlite trong bộ nhớ, trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0). Lệnh in kích thước dữ liệu, mức 95%, lần chậm nhất và kết luận đạt hay không; chỉ cần một lần chạy từ 1000 ms trở lên là báo không đạt. Trong đợt đo ngày 15/12/2026, lần chậm nhất là 254,0 ms.
+
+Giới hạn: số liệu không gồm vẽ giao diện, đường mạng và thời gian web miễn phí trên Render thức dậy sau khi ngủ. Chưa đo trên bản web đang chạy ở Render.

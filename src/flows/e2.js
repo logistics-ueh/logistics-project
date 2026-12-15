@@ -242,7 +242,7 @@ function inputBasis(input, includeCosts) {
   return records.filter(isRecord);
 }
 
-function calculateBenefits(input) {
+export function calculateBenefits(input) {
   const { baseline } = input;
   const baselineMilli = toMilliVehicleSeconds(baseline.metrics.totalTimeLossVehicleS);
   return input.candidates.map(({ nodeId, packageId, trial }) => {
@@ -313,7 +313,7 @@ function isBetterPlan(plan, best) {
     && (plan.cost < best.cost || (plan.cost === best.cost && compareIds(plan.ids, best.ids) < 0)));
 }
 
-function choosePlan(input, benefits) {
+export function choosePlan(input, benefits) {
   const byNode = new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
   const candidates = input.candidates.filter(candidate => !candidate.excluded)
     .sort((left, right) => byId(left.nodeId, right.nodeId));
@@ -362,6 +362,20 @@ export function crossCheckPlan(input, benefits, plan) {
   return { status: matched ? "matched" : "mismatched", candidateCount, subsetsExamined, feasibleSubsets };
 }
 
+// FR-W5-39: recompute cost, benefit and constraints from the input instead of trusting the search.
+export function recheckPlan(input, benefits, plan) {
+  const selected = new Set(plan.ids);
+  const chosen = input.candidates.filter(candidate => selected.has(candidate.nodeId));
+  const totalCostVnd = chosen.reduce((total, candidate) => total + candidate.cost.amountVnd, 0);
+  const totalBenefitMilli = benefits.filter(row => selected.has(row.nodeId))
+    .reduce((total, row) => total + row.benefitMilli, 0);
+  const remainingBudgetVnd = input.budget.amountVnd - totalCostVnd;
+  const passed = chosen.length === selected.size && remainingBudgetVnd >= 0 && totalCostVnd === plan.cost
+    && totalBenefitMilli === plan.benefit && !input.candidates.some(candidate =>
+      (candidate.required && !selected.has(candidate.nodeId)) || (candidate.excluded && selected.has(candidate.nodeId)));
+  return { passed, totalCostVnd, totalBenefitMilli, remainingBudgetVnd };
+}
+
 const withReadiness = (payload, output, errors) => ({ ...output, readiness: assessReadiness(payload, errors) });
 
 export function checkE2(payload) {
@@ -407,15 +421,8 @@ function planOutput(payload) {
     "Phương án không khớp khi đối chiếu bằng cách duyệt độc lập mọi tập con.", "Kiểm tra bộ giải trước khi sử dụng kết quả.")], null, basis);
   if (!plan) return response(payload, "E2", "plan", [issue("NO_FEASIBLE_PLAN", "/input/budget/amountVnd",
     "Ngân sách không đủ cho các nút bắt buộc.", "Kiểm tra tổng giá nhóm bắt buộc hoặc điều chỉnh ngân sách.")], null, basis);
-  const selected = new Set(plan.ids);
-  const chosen = input.candidates.filter(candidate => selected.has(candidate.nodeId));
-  const totalCostVnd = chosen.reduce((total, candidate) => total + candidate.cost.amountVnd, 0);
-  const totalBenefitMilli = benefits.filter(row => selected.has(row.nodeId))
-    .reduce((total, row) => total + row.benefitMilli, 0);
-  const remainingBudgetVnd = input.budget.amountVnd - totalCostVnd;
-  if (chosen.length !== selected.size || remainingBudgetVnd < 0 || totalCostVnd !== plan.cost
-    || totalBenefitMilli !== plan.benefit || input.candidates.some(candidate =>
-      (candidate.required && !selected.has(candidate.nodeId)) || (candidate.excluded && selected.has(candidate.nodeId)))) {
+  const { passed, totalCostVnd, totalBenefitMilli, remainingBudgetVnd } = recheckPlan(input, benefits, plan);
+  if (!passed) {
     return response(payload, "E2", "plan", [issue("PLAN_CHECK_FAILED", CANDIDATES,
       "Phương án sai khi đối chiếu lại danh sách, giá hoặc ràng buộc.", "Kiểm tra bộ giải trước khi sử dụng kết quả.")], null, basis);
   }

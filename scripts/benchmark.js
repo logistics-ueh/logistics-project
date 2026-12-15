@@ -37,7 +37,7 @@ const results = [3, 8, 16].map(candidateCount => {
   return { candidateCount, milliseconds };
 });
 process.stdout.write(JSON.stringify({
-  label: "Local E2 logic only. Excludes HTTP, database writes, SUMO and browser rendering. NFR-W5-04 has no agreed threshold yet.",
+  label: "Local E2 logic only. Excludes HTTP, database writes, SUMO and browser rendering. Use bench:http to check the NFR thresholds.",
   node: process.version,
   results,
 }, null, 2) + "\n");

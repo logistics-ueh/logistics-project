@@ -69,13 +69,12 @@ npm run bench
 npm run bench:http
 ```
 
-The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 writes and reports, server-side role and CSRF rejection, report privacy, CSV recording, candidate filtering, fallback advice, outdated-plan labels, blocked requests kept in D3 to D7, search by code, failed writes with retry, and small E2 enumeration cases. The benchmark measures the E2 logic for 3, 8, and 16 nodes. It excludes HTTP, database writes, SUMO execution, and browser rendering, so its timing is not an acceptance result for the NFRs. `bench:http` measures complete requests, including validation and database writes, for NFR-W5-01 to 05. The group has not agreed on thresholds yet.
+The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 writes and reports, server-side role and CSRF rejection, report privacy, CSV recording, candidate filtering, fallback advice, outdated-plan labels, blocked requests kept in D3 to D7, search by code, failed writes with retry, and small E2 enumeration cases. The benchmark measures the E2 logic for 3, 8, and 16 nodes. It excludes HTTP, database writes, SUMO execution, and browser rendering, so its timing is not an acceptance result for the NFRs. `bench:http` measures complete requests, including validation and database writes, for NFR-W5-01 to 05. It fails if any single run takes 1000 ms or more, the threshold the group agreed on 15/12/2026.
 
 ## Requirement status
 
 [docs/DOI_CHIEU_FR_NFR_W5.md](docs/DOI_CHIEU_FR_NFR_W5.md) lists the status of all 50 FRs and 20 NFRs in the current W5 set, in Vietnamese. The main gaps are:
 
-- No FR or NFR is completely missing. The ones marked "Một phần" still lack the part named in their note.
 - Candidate sets, fallback programs and network data in the samples are assumed, not surveyed.
-- NFR-W5-01 to 05: response times were measured locally, but no thresholds have been agreed.
+- NFR-W5-01 to 05 meet the 1-second threshold on the development machine with PGlite. Response times on Render, network time and browser rendering were not measured.
 - Managed Supabase backup and restore has not been exercised.
