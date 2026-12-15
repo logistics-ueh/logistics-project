@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
-import { isCount, isRecord, isText, response as flowResponse, timeMs } from "../src/flows/common.js";
+import { isCount, isNonnegative, isRecord, isText, response as flowResponse, timeMs, validateSource } from "../src/flows/common.js";
 import { runCandidates } from "../src/flows/candidates.js";
-import { runE1, validateE1Profile } from "../src/flows/e1.js";
-import { evaluateE2, runE2, validateE2 } from "../src/flows/e2.js";
+import { runE1, timeBaseOf, validateE1Profile } from "../src/flows/e1.js";
+import { checkE2, evaluateE2, runE2, validateE2 } from "../src/flows/e2.js";
 
 const id = (prefix = "") => prefix + randomUUID();
 const version = source => Number.parseInt(source?.version, 10) || 1;
@@ -28,12 +28,13 @@ function immutableVersionConflict(store) {
   });
 }
 
-function freightMetricsComplete(metrics) {
-  return metrics && metrics.hasError === false && Number.isSafeInteger(metrics.expected) && metrics.expected > 0
+function allMetricsComplete(metrics) {
+  return metrics.hasError === false && isCount(metrics.expected) && metrics.expected > 0
     && metrics.departed === metrics.expected && metrics.arrived === metrics.expected
     && metrics.active === 0 && metrics.notEntered === 0 && metrics.teleported === 0 && metrics.removed === 0
-    && Number.isFinite(metrics.totalTimeLossVehicleS) && metrics.totalTimeLossVehicleS >= 0;
+    && isNonnegative(metrics.totalTimeLossVehicleS);
 }
+const freightMetricsComplete = metrics => isRecord(metrics) && allMetricsComplete(metrics);
 
 function eventValues({ requestId, stage, status, input, output }) {
   return [id("SK-"), requestId, stage, status, JSON.stringify(input), JSON.stringify(output)];
@@ -90,12 +91,13 @@ async function saveProfile(db, requestId, profile) {
   await db.query(
     `INSERT INTO cau_hinh_nut(ma_ban_hs, ma_nut, co_den, nguon_den, co_so_gio, han_moi_s,
        quy_tac_tu_van, quy_tac_thoi_luong, ct_du_phong)
-     VALUES ($1, $2, true, 'Nguồn hồ sơ', 'UTC', $3, $4, $5, $6::jsonb)
+     VALUES ($1, $2, true, $7, 'UTC', $3, $4, $5, $6::jsonb)
      ON CONFLICT (ma_ban_hs, ma_nut) DO NOTHING`,
     [profileRowId, profile.nodeId, profile.freshnessLimitS,
       "So hàng chờ theo các hướng pha phục vụ; hòa điểm ưu tiên giữ pha.",
       `Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây, giới hạn theo min/max pha.`,
-      profile.fallback ? JSON.stringify(profile.fallback) : null],
+      profile.fallback ? JSON.stringify(profile.fallback) : null,
+      profile.signalized === true ? "Khai báo trong hồ sơ" : "Suy ra từ chương trình pha"],
   );
 
   const directionKeys = new Map();
@@ -194,51 +196,50 @@ async function saveCandidateSet(db, requestId, input, result) {
 // Blocked input may hold unusable values. Keep what is known and label the rest.
 function measurementRow(measurement) {
   const row = isRecord(measurement) ? measurement : {};
-  const value = Number.isFinite(row.value) ? row.value : null;
-  const measured = row.status === "measured" && isCount(row.value);
+  const value = Number.isFinite(row.value) && Math.abs(row.value) < 1e15 ? row.value : null;
+  const measured = row.status === "measured" && isCount(value);
   const status = measured ? "measured" : row.status === "missing" && value === null ? "missing" : "invalid";
   return { directionId: isText(row.directionId) ? row.directionId : null, value, status,
     metric: isText(row.metric) ? row.metric : "queue", unit: isText(row.unit) ? row.unit : "vehicle",
-    definition: isText(row.definition) ? row.definition : "stopped_at_lane_end",
+    definition: (isText(row.definition) ? row.definition : "stopped_at_lane_end")
+      + (row.metric === "count" && isCount(row.intervalS) ? `/${row.intervalS}s` : ""),
     reason: isText(row.reason) ? row.reason : null };
 }
 
 const storedTime = value => Number.isFinite(timeMs(value)) ? value : null;
 
-// D3 needs records that belong to the published profile. Anything else stays in the request snapshot.
-function canStoreObservation({ observation, phaseReport }, errors) {
-  return [observation, phaseReport].every(entry => isRecord(entry) && isText(entry.id) && isRecord(entry.source))
-    && !errors.some(error => error.code === "PROFILE_MISMATCH" || /\/source(\/|$)/.test(error.path));
-}
+const storedTimeBase = entry => isText(timeBaseOf(entry)) ? timeBaseOf(entry) : "unknown";
+const storedCount = value => isCount(value) && value < 2 ** 31 ? value : null;
+const storedSeconds = value => isNonnegative(value) && value < 1e15 ? value : null;
 
 async function persistPhaseAndObservation(db, requestId, input, profileRefs, quality) {
   const report = input?.phaseReport;
   const observation = input?.observation;
   let phaseReportKey = null;
-  if (report?.id && report.source) {
+  if (isText(report?.id)) {
     phaseReportKey = `${report.id}@${requestId}`;
     await db.query(
       `INSERT INTO pha_bao_cao(ma_anh_pha, ma_yc, ma_pha, ky_hieu_goc, da_chay_s,
         luc_xac_nhan, co_so_gio, nguon, chat_luong)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9) ON CONFLICT (ma_anh_pha) DO NOTHING`,
       [phaseReportKey, requestId, profileRefs?.phaseKeys?.get(report.phaseId) ?? null,
-        isText(report.phaseId) ? report.phaseId : null, isCount(report.elapsedS) ? report.elapsedS : null, storedTime(report.observedAt),
-        "UTC", sourceJson(report.source), report.state === "green" ? "reported" : "uncertain"],
+        isText(report.phaseId) ? report.phaseId : null, storedCount(report.elapsedS), storedTime(report.observedAt),
+        storedTimeBase(report), sourceJson(report.source), report.state === "green" ? "reported" : "uncertain"],
     );
   }
-  if (!observation?.id) return null;
   const surveyId = `${observation.id}@${requestId}`;
   const versionResult = await db.query("SELECT nextval('eupor_observation_version_seq')::int AS version");
   const observationVersion = versionResult.rows[0].version;
-  const profileVersion = input.profile ? version(input.profile.source) : null;
-  const profileRowId = input.profile ? `${input.profile.id}@${profileVersion}` : null;
+  // An observation of another node or profile version is kept, but not linked to this profile.
+  const belongs = profileRefs && observation.profileId === input.profile.id && observation.nodeId === input.profile.nodeId
+    && observation.profileVersion === input.profile.source.version;
   await db.query(
     `INSERT INTO bo_quan_sat(ma_ban_qs, ma_yc, ma_ban_hs, ma_nut, ma_anh_pha,
        ma_qs, phien_ban, luc_do, luc_xet, co_so_gio, nguon, chat_luong, can_tu_van)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'UTC',$10::jsonb,$11,$12)`,
-    [surveyId, requestId, profileRowId, observation.nodeId ?? input.profile?.nodeId ?? null,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$13,$10::jsonb,$11,$12)`,
+    [surveyId, requestId, belongs ? profileRefs.profileRowId : null, isText(observation.nodeId) ? observation.nodeId : null,
       phaseReportKey, observation.id, observationVersion, storedTime(observation.measuredAt),
-      storedTime(observation.evaluatedAt), sourceJson(observation.source), quality, true],
+      storedTime(observation.evaluatedAt), sourceJson(observation.source), quality, true, storedTimeBase(observation)],
   );
   const measurements = Array.isArray(observation.measurements) ? observation.measurements.map(measurementRow) : [];
   for (const [index, measurement] of measurements.entries()) {
@@ -254,17 +255,7 @@ async function persistPhaseAndObservation(db, requestId, input, profileRefs, qua
   return surveyId;
 }
 
-function importRunMetric(input, run, requestId, variant) {
-  return {
-    requestId,
-    run,
-    variant,
-    input,
-  };
-}
-
-async function saveRun(db, record, vehicleScope) {
-  const { requestId, run, variant, input } = record;
+async function saveRun(db, requestId, run, variant) {
   const runHash = createHash("sha256").update(JSON.stringify(run)).digest("hex").slice(0, 20);
   const runId = `${run.id}@${requestId}@${runHash}`;
   const node = variant ? run.upgradedNodeId : null;
@@ -277,7 +268,6 @@ async function saveRun(db, record, vehicleScope) {
       [packageId, sourceJson(run.source)]);
   }
   const conditions = run.conditions;
-  const context = input.contextId;
   await db.query(
     `INSERT INTO lan_chay(ma_run,ma_yc,nut_nang_cap,ma_goi,vai_run,bam_mang,bam_cau_hinh,bam_nhu_cau,
       hat_giong,bat_dau,ket_thuc,ban_quan_sat,ban_dieu_khien,dinh_nghia_chi_so,tap_xe,tep_goc)
@@ -286,171 +276,195 @@ async function saveRun(db, record, vehicleScope) {
     [runId, requestId, node, packageId, variant ? "variant" : "baseline", conditions.networkId,
       conditions.baseConfigId, conditions.demandId, conditions.seed, conditions.startS,
       conditions.endS, conditions.observationVersion, variant ? "package_variant" : "base_control",
-      conditions.metricDefinition, vehicleScope, run.source?.reference ?? runId],
+      conditions.metricDefinition, conditions.vehicleScope, run.source?.reference ?? runId],
   );
-  const metrics = run.metrics;
-  await db.query(
-    `INSERT INTO chi_so_run(ma_run,nhom_xe,n_du_kien,n_khoi_hanh,n_den,n_dang_chay,n_chua_vao,
-      n_dich_chuyen,n_loai,co_loi,tong_mat_s,tb_hanh_trinh_s,tb_cho_s,chat_luong)
-     VALUES($1,'all_vehicles',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-     ON CONFLICT (ma_run,nhom_xe) DO NOTHING`,
-    [runId, metrics.expected, metrics.departed, metrics.arrived, metrics.active, metrics.notEntered,
-      metrics.teleported, metrics.removed, metrics.hasError, metrics.totalTimeLossVehicleS,
-      metrics.meanTravelTimeS ?? null, metrics.meanWaitingS ?? null, "complete"],
-  );
-  const freightMetrics = metrics.freight;
-  await db.query(
-    `INSERT INTO chi_so_run(ma_run,nhom_xe,n_du_kien,n_khoi_hanh,n_den,n_dang_chay,n_chua_vao,
-      n_dich_chuyen,n_loai,co_loi,tong_mat_s,tb_hanh_trinh_s,tb_cho_s,chat_luong)
-     VALUES($1,'freight',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-     ON CONFLICT (ma_run,nhom_xe) DO NOTHING`,
-    [runId, freightMetrics?.expected ?? null, freightMetrics?.departed ?? null, freightMetrics?.arrived ?? null,
-      freightMetrics?.active ?? null, freightMetrics?.notEntered ?? null, freightMetrics?.teleported ?? null,
-      freightMetrics?.removed ?? null, freightMetrics?.hasError ?? null, freightMetrics?.totalTimeLossVehicleS ?? null,
-      freightMetrics?.meanTravelTimeS ?? null, freightMetrics?.meanWaitingS ?? null,
-      freightMetrics ? (freightMetricsComplete(freightMetrics) ? "complete" : "incomplete") : "not_reported"],
-  );
+  const { freight, ...all } = run.metrics;
+  const groups = [["all_vehicles", all, allMetricsComplete(all) ? "complete" : "incomplete"],
+    ["freight", freight, !isRecord(freight) ? "not_reported" : freightMetricsComplete(freight) ? "complete" : "incomplete"]];
+  for (const [group, metrics, quality] of groups) {
+    const counts = ["expected", "departed", "arrived", "active", "notEntered", "teleported", "removed"].map(key => storedCount(metrics?.[key]));
+    await db.query(
+      `INSERT INTO chi_so_run(ma_run,nhom_xe,n_du_kien,n_khoi_hanh,n_den,n_dang_chay,n_chua_vao,
+        n_dich_chuyen,n_loai,co_loi,tong_mat_s,tb_hanh_trinh_s,tb_cho_s,chat_luong)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       ON CONFLICT (ma_run,nhom_xe) DO NOTHING`,
+      [runId, group, ...counts, typeof metrics?.hasError === "boolean" ? metrics.hasError : null,
+        storedSeconds(metrics?.totalTimeLossVehicleS), storedSeconds(metrics?.meanTravelTimeS), storedSeconds(metrics?.meanWaitingS), quality],
+    );
+  }
   return runId;
 }
 
+function storableRun(run) {
+  if (!isRecord(run) || !isText(run.id) || !isRecord(run.source) || !isRecord(run.metrics) || !isRecord(run.conditions)) return false;
+  const { seed, startS, endS, ...texts } = run.conditions;
+  return Number.isSafeInteger(seed) && Math.abs(seed) < 2 ** 31 && storedSeconds(startS) !== null && storedSeconds(endS) !== null && endS > startS
+    && ["networkId", "baseConfigId", "demandId", "observationVersion", "vehicleScope", "metricDefinition"].every(key => isText(texts[key]));
+}
+
+// D5 keeps every comparison that can be identified, including rejected ones. The rest stays in the request snapshot.
+function storableComparison(input) {
+  const set = input.candidateSet;
+  const sourceErrors = [];
+  if (!isRecord(set) || !isText(set.id) || set.id !== input.candidateSetId || !isText(input.contextId) || !storableRun(input.baseline)
+    || !Array.isArray(set.nodeIds) || !set.nodeIds.every(isText) || !Array.isArray(input.candidates)) return null;
+  validateSource(set.source, "/source", sourceErrors);
+  if (sourceErrors.length) return null;
+  return input.candidates.filter((candidate, index) => isRecord(candidate) && isText(candidate.nodeId) && isText(candidate.packageId)
+    && storableRun(candidate.trial) && isText(candidate.trial.upgradedNodeId) && isText(candidate.trial.packageId)
+    && input.candidates.findIndex(other => other?.nodeId === candidate.nodeId) === index);
+}
+
 async function saveComparison(db, requestId, payload, output) {
-  const input = payload.input;
-  const baseline = input.baseline;
-  const candidates = Array.isArray(input.candidates) ? input.candidates : [];
-  const persistable = output.status === "ok" && input.candidateSet?.id && Array.isArray(input.candidateSet.nodeIds)
-    && input.candidateSet.source && baseline?.id && baseline?.source && baseline?.conditions && baseline?.metrics
-    && candidates.every(candidate => candidate?.nodeId && candidate?.packageId && candidate?.cost?.source
-      && candidate?.trial?.id && candidate?.trial?.source && candidate?.trial?.conditions && candidate?.trial?.metrics);
-  if (persistable) {
-    const candidateSetVersion = version(input.candidateSet.source);
-    const configId = baseline.conditions.baseConfigId;
-    const referenceId = `REF-${createHash("sha256").update(`${baseline.conditions.networkId}:${configId}`).digest("hex").slice(0, 16)}`;
-    const profileVersionId = `${referenceId}@1`;
-    const reference = {
-      configurationReference: configId,
-      networkId: baseline.conditions.networkId,
-      completeness: "reference_only",
-      source: {
-        kind: "assumed",
-        reference: "Placeholder configuration derived from the imported E2 run metadata.",
-        version: "reference-1",
-      },
-    };
-    const referenceHash = contentHash(reference);
-    const savedReference = await db.query(
-      `INSERT INTO ho_so(ma_ban_hs,ma_yc,ma_ho_so,phien_ban,ma_mang,noi_dung_hash,nguon,trang_thai)
-       VALUES($1,$2,$3,1,$4,$5,$6::jsonb,'reference_only')
-       ON CONFLICT (ma_ban_hs) DO UPDATE SET noi_dung_hash=ho_so.noi_dung_hash
-         WHERE ho_so.noi_dung_hash=EXCLUDED.noi_dung_hash
-       RETURNING ma_ban_hs`,
-      [profileVersionId,requestId,referenceId,baseline.conditions.networkId,referenceHash,sourceJson(reference)]);
-    if (!savedReference.rowCount) throw immutableVersionConflict("D1 configuration reference");
-    const setVersionId = `${input.candidateSetId}@${candidateSetVersion}`;
-    const candidateSetHash = contentHash({ nodeIds: [...input.candidateSet.nodeIds].sort(), source: input.candidateSet.source });
-    const savedSet = await db.query(
-      `INSERT INTO tap_ung_vien(ma_ban_tap,ma_ban_hs,ma_yc,ma_tap,phien_ban,noi_dung_hash,pham_vi,tieu_chi,luc_lap)
-       VALUES($1,$2,$3,$4,$5,$6,$7,'Prepared offline set',now())
-       ON CONFLICT (ma_ban_tap) DO UPDATE SET noi_dung_hash=tap_ung_vien.noi_dung_hash
-         WHERE tap_ung_vien.noi_dung_hash=EXCLUDED.noi_dung_hash
-       RETURNING ma_ban_tap`,
-      [setVersionId,profileVersionId,requestId,input.candidateSetId,candidateSetVersion,candidateSetHash,input.candidateSet.source.reference],
-    );
-    if (!savedSet.rowCount) throw immutableVersionConflict("D2 candidate set version");
-    for (const nodeId of input.candidateSet.nodeIds) {
-      await db.query("INSERT INTO nut_giao(ma_nut,ten_nut) VALUES($1,$1) ON CONFLICT DO NOTHING", [nodeId]);
-      await db.query("INSERT INTO nut_trong_tap(ma_ban_tap,ma_nut,ket_luan,ly_do) VALUES($1,$2,'candidate',NULL) ON CONFLICT DO NOTHING", [setVersionId,nodeId]);
-    }
-    const runIds = new Map();
-    for (const run of [input.baseline,...input.candidates.map(candidate => candidate.trial)]) {
-      const runId = await saveRun(db, importRunMetric(input, run, requestId, run.upgradedNodeId != null),
-        run.conditions.vehicleScope === "all_expected_vehicles" ? "all_expected_vehicles" : run.conditions.vehicleScope);
-      runIds.set(run.id, runId);
-    }
-    const contextHash = createHash("sha256").update(JSON.stringify({candidateSetVersionId:setVersionId,conditions:baseline.conditions})).digest("hex").slice(0, 12);
-    const contextId = `${input.contextId}@${contextHash}`;
-    await db.query(
-      `INSERT INTO boi_canh(ma_bc,ma_ban_tap,bam_cau_hinh,bam_mang,bam_nhu_cau,hat_giong,bat_dau,ket_thuc,ban_quan_sat,dinh_nghia_chi_so,tap_xe,quy_tac_gop)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'sum per vehicle group') ON CONFLICT DO NOTHING`,
-      [contextId,setVersionId,baseline.conditions.baseConfigId,baseline.conditions.networkId,
-        baseline.conditions.demandId,baseline.conditions.seed,baseline.conditions.startS,
-        baseline.conditions.endS,baseline.conditions.observationVersion,
-        baseline.conditions.metricDefinition,baseline.conditions.vehicleScope],
-    );
-    await db.query("SELECT ma_bc FROM boi_canh WHERE ma_bc=$1 FOR UPDATE", [contextId]);
-    const comparisons = new Map();
-    for (const candidate of candidates) {
-      const comparisonKey = `comparison:${contextId}:${candidate.nodeId}:${candidate.packageId}`;
-      const versionResult = await db.query("SELECT COALESCE(MAX(phien_ban),0)::int AS version FROM doi_chung WHERE ma_ho_so_dc=$1", [comparisonKey]);
-      const comparisonVersion = versionResult.rows[0].version + 1;
+  const { input } = payload;
+  const candidates = storableComparison(input);
+  if (!candidates) return null;
+  const { baseline } = input;
+  const candidateSetVersion = version(input.candidateSet.source);
+  const configId = baseline.conditions.baseConfigId;
+  const referenceId = `REF-${createHash("sha256").update(`${baseline.conditions.networkId}:${configId}`).digest("hex").slice(0, 16)}`;
+  const profileVersionId = `${referenceId}@1`;
+  const reference = {
+    configurationReference: configId,
+    networkId: baseline.conditions.networkId,
+    completeness: "reference_only",
+    source: {
+      kind: "assumed",
+      reference: "Placeholder configuration derived from the imported E2 run metadata.",
+      version: "reference-1",
+    },
+  };
+  const savedReference = await db.query(
+    `INSERT INTO ho_so(ma_ban_hs,ma_yc,ma_ho_so,phien_ban,ma_mang,noi_dung_hash,nguon,trang_thai)
+     VALUES($1,$2,$3,1,$4,$5,$6::jsonb,'reference_only')
+     ON CONFLICT (ma_ban_hs) DO UPDATE SET noi_dung_hash=ho_so.noi_dung_hash
+       WHERE ho_so.noi_dung_hash=EXCLUDED.noi_dung_hash
+     RETURNING ma_ban_hs`,
+    [profileVersionId,requestId,referenceId,baseline.conditions.networkId,contentHash(reference),sourceJson(reference)]);
+  if (!savedReference.rowCount) throw immutableVersionConflict("D1 configuration reference");
+  const setVersionId = `${input.candidateSetId}@${candidateSetVersion}`;
+  const candidateSetHash = contentHash({ nodeIds: [...input.candidateSet.nodeIds].sort(), source: input.candidateSet.source });
+  const savedSet = await db.query(
+    `INSERT INTO tap_ung_vien(ma_ban_tap,ma_ban_hs,ma_yc,ma_tap,phien_ban,noi_dung_hash,pham_vi,tieu_chi,luc_lap)
+     VALUES($1,$2,$3,$4,$5,$6,$7,'Prepared offline set',now())
+     ON CONFLICT (ma_ban_tap) DO UPDATE SET noi_dung_hash=tap_ung_vien.noi_dung_hash
+       WHERE tap_ung_vien.noi_dung_hash=EXCLUDED.noi_dung_hash
+     RETURNING ma_ban_tap`,
+    [setVersionId,profileVersionId,requestId,input.candidateSetId,candidateSetVersion,candidateSetHash,input.candidateSet.source.reference],
+  );
+  if (!savedSet.rowCount) {
+    // A blocked request keeps its own errors. Its evidence stays in the snapshot and the published set is untouched.
+    if (output.status === "blocked") return null;
+    throw immutableVersionConflict("D2 candidate set version");
+  }
+  for (const nodeId of input.candidateSet.nodeIds) {
+    await db.query("INSERT INTO nut_giao(ma_nut,ten_nut) VALUES($1,$1) ON CONFLICT DO NOTHING", [nodeId]);
+    await db.query("INSERT INTO nut_trong_tap(ma_ban_tap,ma_nut,ket_luan,ly_do) VALUES($1,$2,'candidate',NULL) ON CONFLICT DO NOTHING", [setVersionId,nodeId]);
+  }
+  const { conditions } = baseline;
+  const contextHash = createHash("sha256").update(JSON.stringify({candidateSetVersionId:setVersionId,conditions})).digest("hex").slice(0, 12);
+  const contextId = `${input.contextId}@${contextHash}`;
+  await db.query(
+    `INSERT INTO boi_canh(ma_bc,ma_ban_tap,bam_cau_hinh,bam_mang,bam_nhu_cau,hat_giong,bat_dau,ket_thuc,ban_quan_sat,dinh_nghia_chi_so,tap_xe,quy_tac_gop)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'sum per vehicle group') ON CONFLICT DO NOTHING`,
+    [contextId,setVersionId,conditions.baseConfigId,conditions.networkId,conditions.demandId,conditions.seed,conditions.startS,
+      conditions.endS,conditions.observationVersion,conditions.metricDefinition,conditions.vehicleScope],
+  );
+  await db.query("SELECT ma_bc FROM boi_canh WHERE ma_bc=$1 FOR UPDATE", [contextId]);
+  const baselineRunId = await saveRun(db, requestId, baseline, false);
+  const comparisons = new Map();
+  for (const candidate of candidates) {
+    const trialRunId = await saveRun(db, requestId, candidate.trial, true);
+    const prefixes = ["/input/baseline", `/input/candidates/${input.candidates.indexOf(candidate)}/trial`];
+    const problems = output.errors.filter(error => prefixes.some(prefix => error.path === prefix || error.path.startsWith(`${prefix}/`)));
+    const ready = output.readiness?.find(row => row.nodeId === candidate.nodeId)?.status === "ready";
+    const incomplete = problems.some(error => error.code === "METRICS_INCOMPLETE");
+    const mismatched = !ready && (problems.some(error => error.code !== "METRICS_INCOMPLETE") || !problems.length);
+    const comparisonKey = `comparison:${contextId}:${candidate.nodeId}:${candidate.packageId}`;
+    const latest = (await db.query("SELECT COALESCE(MAX(phien_ban),0)::int AS version FROM doi_chung WHERE ma_ho_so_dc=$1", [comparisonKey])).rows[0].version;
+    // FR-W5-24 and 27: the imported pair and its conclusion are separate versions of one record.
+    for (const [step, conditionResult, metricResult, status, reason] of [
+      [1, "pending", "pending", "pending_check", null],
+      [2, mismatched ? "failed" : "passed", incomplete ? "incomplete" : "complete", ready ? "ready" : "rejected",
+        ready ? null : problems.map(error => error.message).join(" ") || "Nút không đủ điều kiện trong yêu cầu này."],
+    ]) {
       const comparisonId = id("DC-");
       await db.query(
         `INSERT INTO doi_chung(ma_ban_dc,ma_bc,run_moc,run_thu,ma_yc,ma_ho_so_dc,phien_ban,nguon,ket_qua_dieu_kien,ket_qua_day_du,trang_thai,ly_do)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12)`,
-        [comparisonId,contextId,runIds.get(baseline.id),runIds.get(candidate.trial.id),requestId,
-          comparisonKey,comparisonVersion,sourceJson(input.baseline.source),"passed","complete","ready",null],
+        [comparisonId,contextId,baselineRunId,trialRunId,requestId,comparisonKey,latest + step,sourceJson(baseline.source),
+          conditionResult,metricResult,status,reason],
       );
       comparisons.set(candidate.nodeId, comparisonId);
     }
-    return { candidateSetId:setVersionId, contextId, comparisons };
   }
-  return null;
+  return { candidateSetId:setVersionId, contextId, comparisons };
 }
 
-async function saveBenefits(db, requestId, payload, output, compare) {
-  if (!compare || !output.result) return null;
+// D6: one row for every node of the candidate set, with a benefit or the reason it is missing.
+async function saveBenefits(db, requestId, input, output, comparison) {
+  if (!comparison || !output.readiness) return null;
   const idSet = id("LI-");
+  const benefits = new Map((output.result?.benefits ?? []).map(benefit => [benefit.nodeId, benefit]));
+  const requested = output.readiness.filter(row => row.status !== "not_requested");
   await db.query(
     `INSERT INTO bo_loi_ich(ma_ban_li,ma_bc,ma_yc,ma_bo,phien_ban,luc_lap,trang_thai)
-     VALUES($1,$2,$3,$4,1,now(),'estimated') ON CONFLICT DO NOTHING`,
-    [idSet,compare.contextId,requestId,`benefits:${requestId}`],
+     VALUES($1,$2,$3,$4,1,now(),$5)`,
+    [idSet,comparison.contextId,requestId,`benefits:${requestId}`,requested.every(row => row.status === "ready") ? "estimated" : "incomplete"],
   );
-  for (const benefit of output.result.benefits) {
-    await db.query("INSERT INTO nut_giao(ma_nut,ten_nut) VALUES($1,$1) ON CONFLICT DO NOTHING", [benefit.nodeId]);
-    await db.query("INSERT INTO goi_nang_cap(ma_goi,ten_goi,noi_dung,nguon) VALUES($1,$1,'Imported offline upgrade', '{}'::jsonb) ON CONFLICT DO NOTHING", [benefit.packageId]);
+  for (const row of output.readiness) {
+    const packageId = input.candidates.find(candidate => candidate?.nodeId === row.nodeId)?.packageId;
+    if (isText(packageId)) await db.query(
+      "INSERT INTO goi_nang_cap(ma_goi,ten_goi,noi_dung,nguon) VALUES($1,$1,'Imported offline upgrade', '{}'::jsonb) ON CONFLICT DO NOTHING", [packageId]);
     await db.query(
-      `INSERT INTO loi_ich_nut(ma_ban_li,ma_nut,ma_ban_dc,ma_goi,loi_ich_s,san_sang,ly_do)
-       VALUES($1,$2,$3,$4,$5,'ready',NULL) ON CONFLICT DO NOTHING`,
-      [idSet,benefit.nodeId,compare.comparisons.get(benefit.nodeId) ?? null,benefit.packageId,benefit.benefitVehicleS],
+      `INSERT INTO loi_ich_nut(ma_ban_li,ma_nut,ma_ban_dc,ma_goi,loi_ich_s,san_sang,ly_do) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [idSet,row.nodeId,comparison.comparisons.get(row.nodeId) ?? null,isText(packageId) ? packageId : null,row.benefitVehicleS,row.status,row.reason],
     );
-    for (const [vehicleGroup, groupBenefit] of [["all_vehicles", benefit.benefitVehicleS], ["freight", benefit.freightBenefitVehicleS]]) {
-      const available = groupBenefit !== null;
+    const freightBenefit = benefits.get(row.nodeId)?.freightBenefitVehicleS ?? null;
+    if (row.status === "ready") for (const [vehicleGroup, value] of [["all_vehicles", row.benefitVehicleS], ["freight", freightBenefit]]) {
       await db.query(
-        `INSERT INTO eupor_benefit_group_metrics(ma_ban_li,ma_nut,nhom_xe,loi_ich_s,trang_thai)
-         VALUES($1,$2,$3,$4,$5)`,
-        [idSet,benefit.nodeId,vehicleGroup,groupBenefit,available ? "available" : "not_reported"],
-      );
+        `INSERT INTO eupor_benefit_group_metrics(ma_ban_li,ma_nut,nhom_xe,loi_ich_s,trang_thai) VALUES($1,$2,$3,$4,$5)`,
+        [idSet,row.nodeId,vehicleGroup,value,value === null ? "not_reported" : "available"]);
     }
   }
   return idSet;
 }
 
-async function savePlan(db, requestId, payload, output, comparison, benefitSet) {
-  if (!output.result) return null;
-  const input = payload.input;
-  const idConditions = `conditions:${input.requestId}:${requestId}`;
-  const idPlan = id("PA-");
+// D7 keeps usable and faulty conditions. The errors themselves are stored as notices of the same request.
+async function saveConditions(db, requestId, input, output, comparison) {
+  if (!comparison || !isRecord(input.budget)) return null;
+  const idConditions = `conditions:${requestId}`;
+  const faulty = output.errors.some(error => error.code !== "PLAN_CHECK_FAILED");
   await db.query(
     `INSERT INTO dieu_kien_dt(ma_ban_dk,ma_bc,ma_yc,ma_dieu_kien,phien_ban,ngan_sach_vnd,nguon_ngan_sach,che_do_tap,trang_thai,luc_lap)
-     VALUES($1,$2,$3,$4,1,$5,$6::jsonb,$7,'received',now()) ON CONFLICT DO NOTHING`,
-    [idConditions,comparison.contextId,requestId,`budget:${requestId}`,input.budget.amountVnd,
-      sourceJson(input.budget.source),input.requestedNodeIds === null ? "all" : "subset"],
+     VALUES($1,$2,$3,$4,1,$5,$6::jsonb,$7,$8,now())`,
+    [idConditions,comparison.contextId,requestId,`budget:${requestId}`,isCount(input.budget.amountVnd) ? input.budget.amountVnd : null,
+      sourceJson(input.budget.source),input.requestedNodeIds === null ? "all" : "subset",faulty ? "has_errors" : "received"],
   );
-  const requestedSet = input.requestedNodeIds === null ? new Set(input.candidateSet.nodeIds) : new Set(input.requestedNodeIds);
   for (const candidate of input.candidates) {
-    if (!requestedSet.has(candidate.nodeId)) continue;
+    if (!isRecord(candidate) || !isText(candidate.nodeId) || !isText(candidate.packageId)) continue;
+    const cost = isRecord(candidate.cost) ? candidate.cost : {};
+    const price = isCount(cost.amountVnd) ? cost.amountVnd : null;
+    const matches = cost.nodeId === candidate.nodeId && cost.packageId === candidate.packageId;
     await db.query("INSERT INTO nut_giao(ma_nut,ten_nut) VALUES($1,$1) ON CONFLICT DO NOTHING", [candidate.nodeId]);
-    await db.query(
+    if (typeof candidate.required === "boolean" && typeof candidate.excluded === "boolean" && !(candidate.required && candidate.excluded)) await db.query(
       `INSERT INTO pham_vi_dt(ma_ban_dk,ma_nut,duoc_yeu_cau,bat_buoc,cam_chon) VALUES($1,$2,true,$3,$4) ON CONFLICT DO NOTHING`,
       [idConditions,candidate.nodeId,candidate.required,candidate.excluded],
     );
     await db.query("INSERT INTO goi_nang_cap(ma_goi,ten_goi,noi_dung,nguon) VALUES($1,$1,'Imported offline upgrade',$2::jsonb) ON CONFLICT DO NOTHING",
-      [candidate.packageId,sourceJson(candidate.cost.source)]);
+      [candidate.packageId,sourceJson(cost.source)]);
     await db.query(
       `INSERT INTO bao_gia(ma_ban_dk,ma_nut,ma_goi,gia_vnd,nguon,chat_luong) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT DO NOTHING`,
-      [idConditions,candidate.nodeId,candidate.packageId,candidate.cost.amountVnd,sourceJson(candidate.cost.source),
-        candidate.cost.source.kind === "assumed" ? "assumed" : "quote"],
+      [idConditions,candidate.nodeId,candidate.packageId,price,sourceJson(cost.source),
+        price === null ? "invalid" : !matches ? "mismatched" : cost.source?.kind === "assumed" ? "assumed" : "quote"],
     );
   }
+  return idConditions;
+}
+
+async function savePlan(db, requestId, output, idConditions, benefitSet) {
+  if (!output.result) return null;
+  const idPlan = id("PA-");
   await db.query(
     `INSERT INTO phuong_an(ma_ban_pa,ma_ban_dk,ma_ban_li,ma_yc,ma_pa,phien_ban,phuong_phap,quy_tac_hoa,trang_thai,can_cu_toi_uu,tong_gia_vnd,du_vnd,tong_loi_ich_s,nhan_uoc_tinh,gia_dinh,n_yeu_cau,n_du,luc_lap)
      VALUES($1,$2,$3,$4,$5,1,'enumeration','benefit-desc,cost-asc,id-asc',$6,$7,$8,$9,$10,'estimated','benefit sums are additive estimates',$11,$12,now())`,
@@ -489,6 +503,33 @@ async function saveReportAndEvent(db, requestId, role, payload, output, reportKi
   return reportId;
 }
 
+// NFR-W5-06: the first stored copy of an id and version stays. A different copy is saved beside it and reported.
+async function versionNotices(db, requestId, input) {
+  const runs = [["Lần chạy mốc", input.baseline, "baseline"],
+    ...(Array.isArray(input.candidates) ? input.candidates : []).map(candidate => ["Lần chạy thử", candidate?.trial, "trial"])];
+  // A budget has no id of its own, so its source reference identifies it.
+  const budget = isRecord(input.budget) ? { ...input.budget, id: input.budget.source?.reference } : null;
+  const records = [["Quan sát", input.observation, "observation"], ["Bản tin pha", input.phaseReport, "phaseReport"],
+    ["Ngân sách", budget, "budget"], ...runs];
+  const notices = [];
+  for (const [name, record, key] of records) {
+    if (!isRecord(record) || !isText(record.id) || !isText(record.source?.version)) continue;
+    const list = key === "trial"
+      ? `jsonb_path_query(p.payload, '$.input.candidates[*].trial')` : `p.payload->'input'->'${key}'`;
+    const idPath = key === "budget" ? "item->'source'->>'reference'" : "item->>'id'";
+    const first = (await db.query(
+      `SELECT item FROM (SELECT p.ma_yc, p.payload, ${list} AS item FROM eupor_request_payloads p WHERE p.ma_yc<>$1) p
+       JOIN yeu_cau q ON q.ma_yc=p.ma_yc
+       WHERE ${idPath}=$2 AND item->'source'->>'version'=$3 ORDER BY q.luc_nhan LIMIT 1`,
+      [requestId, record.id, record.source.version])).rows[0]?.item;
+    if (!first) continue;
+    const { id: recordId, ...budgetContent } = record;
+    if (canonicalJson(first) !== canonicalJson(key === "budget" ? budgetContent : record)) notices.push({ code: "VERSION_REUSED", recordId,
+      message: `${name} ${recordId} phiên bản ${record.source.version} đã được lưu trước đó với nội dung khác. Bản cũ được giữ nguyên, bản này lưu riêng theo mã yêu cầu. Nên tăng số phiên bản của nguồn.` });
+  }
+  return notices;
+}
+
 export async function executeE1(db, user, stage, inputPayload) {
   const payload = structuredClone(inputPayload);
   const requestId = id("E1-");
@@ -501,11 +542,13 @@ export async function executeE1(db, user, stage, inputPayload) {
   } else output = runE1(payload);
 
   await db.transaction(async tx => {
+    output.versionNotices = await versionNotices(tx,requestId,payload.input);
     await saveRequest(tx,requestId,"E1",output.stage,payload,output,user.id);
     const configRefs = profileErrors.length === 0 ? await saveProfile(tx,requestId,payload.input.profile) : null;
     let surveyId = null;
     let adviceId = null;
-    if (stage === "advice" && configRefs && canStoreObservation(payload.input,output.errors)) {
+    // FR-W5-11 and 22: every identified observation and its advice or block are stored, also when the profile does not match.
+    if (stage === "advice" && isText(payload.input.observation?.id)) {
       const problems = output.result?.fallbackReasons ?? output.errors;
       const quality = problems.every(error => ["NO_NORMAL_ACTION","INVALID_ADVICE"].includes(error.code)) ? "received" : "unusable";
       surveyId = await persistPhaseAndObservation(tx,requestId,payload.input,configRefs,quality);
@@ -513,7 +556,7 @@ export async function executeE1(db, user, stage, inputPayload) {
       await tx.query(
         `INSERT INTO tu_van(ma_tu_van,ma_yc,ma_ban_qs,pha_dich,trang_thai,hanh_dong,thoi_luong_s,nghia_thoi_luong,ly_do,can_bo_sung,luc_lap,da_ap_dung)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,now(),false)`,
-        [adviceId,requestId,surveyId,configRefs.phaseKeys.get(output.result?.targetPhaseId) ?? null,
+        [adviceId,requestId,surveyId,configRefs?.phaseKeys.get(output.result?.targetPhaseId) ?? null,
           output.status === "ok" ? "ready" : "blocked",output.result?.action ?? null,
           output.result?.greenTotalS ?? null,output.result?.durationSemantics ?? null,
           output.result?.rationale ?? output.errors[0]?.message ?? null,
@@ -522,8 +565,8 @@ export async function executeE1(db, user, stage, inputPayload) {
       for (const [index, attempt] of output.attempts.entries()) await tx.query(
         `INSERT INTO lan_xet(ma_tu_van,thu_tu,pha_xet,nhanh,hanh_dong,thoi_luong_s,ket_qua,ly_do)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [adviceId,index+1,configRefs.phaseKeys.get(attempt.phaseId) ?? null,attempt.branch,attempt.action,
-          attempt.greenTotalS,attempt.accepted ? "passed" : "rejected",attempt.reason],
+        [adviceId,index+1,configRefs?.phaseKeys.get(attempt.phaseId) ?? null,attempt.branch,attempt.action,
+          storedCount(attempt.greenTotalS),attempt.accepted ? "passed" : "rejected",attempt.reason],
       );
     }
     const reportId = await saveReportAndEvent(tx,requestId,"E1",payload,output,"operational",
@@ -553,18 +596,22 @@ export async function executeE2(db,user,stage,inputPayload) {
   const requestId=id("E2-");
   payload.input.requestId=requestId;
   let output;
-  if(stage==="compare-check") output=flowResponse(payload,"E2","check",validateE2(payload),validateE2(payload).length?null:{kind:"comparison_check",contextId:payload.input.contextId},[]);
+  if(stage==="compare-check") output=checkE2(payload);
   else if(stage==="benefit") output=evaluateE2(payload);
   else output=runE2(payload);
 
   let refs={};
   await db.transaction(async tx=>{
+    output.versionNotices=await versionNotices(tx,requestId,payload.input);
     await saveRequest(tx,requestId,"E2",output.stage,payload,output,user.id);
     const comparison=await saveComparison(tx,requestId,payload,output);
     refs.comparison=comparison;
     let benefitSet=null;
-    if(stage==="benefit" || stage==="plan") benefitSet=await saveBenefits(tx,requestId,payload,output,comparison);
-    if(stage==="plan") refs.planId=await savePlan(tx,requestId,payload,output,comparison,benefitSet);
+    if(stage==="benefit" || stage==="plan") benefitSet=await saveBenefits(tx,requestId,payload.input,output,comparison);
+    if(stage==="plan") {
+      const conditionsId=await saveConditions(tx,requestId,payload.input,output,comparison);
+      refs.planId=await savePlan(tx,requestId,output,conditionsId,benefitSet);
+    }
     refs.reportId=await saveReportAndEvent(tx,requestId,"E2",payload,output,stage==="plan"?"investment":"comparison",
       {contextId:payload.input.contextId,candidateSetId:payload.input.candidateSetId},refs);
   });

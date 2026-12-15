@@ -62,7 +62,7 @@ test("E2 reports unknown freight benefit when a complete freight comparison is a
   const output = runE2(payload);
   assert.equal(output.status, "ok");
   assert.equal(output.result.benefits[0].freightBenefitVehicleS, null);
-  assert.equal(output.result.benefits[0].freightStatus, "not_reported");
+  assert.equal(output.result.benefits[0].freightStatus, "incomplete");
 });
 
 test("E2 rejects a nonnumeric source version before storing versioned data", () => {

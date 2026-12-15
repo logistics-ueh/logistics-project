@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e2-thieu-doi-chung",
+  "role": "E2",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "Bộ 4 nút giả định có nhóm xe hàng, nhóm tự đặt",
+    "version": "1"
+  },
+  "input": {
+    "requestId": "I2-THIEU",
+    "contextId": "BC2",
+    "candidateSetId": "T2",
+    "candidateSet": {
+      "id": "T2",
+      "nodeIds": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "source": {
+        "kind": "assumed",
+        "reference": "Tập ứng viên giả định T2 gồm 4 nút",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:20:00+07:00"
+      }
+    },
+    "requestedNodeIds": null,
+    "budget": {
+      "amountVnd": 200000000,
+      "source": {
+        "kind": "assumed",
+        "reference": "Khai báo ngân sách giả định I2",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:25:00+07:00"
+      }
+    },
+    "baseline": {
+      "id": "MOC2",
+      "contextId": "BC2",
+      "candidateSetId": "T2",
+      "upgradedNodeId": null,
+      "packageId": null,
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ giả định MOC2, có nhóm xe hàng",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:15:00+07:00"
+      },
+      "conditions": {
+        "networkId": "bm1",
+        "baseConfigId": "bcf1",
+        "demandId": "bnc1",
+        "observationVersion": "QS1",
+        "vehicleScope": "all_expected_vehicles",
+        "seed": 41,
+        "startS": 0,
+        "endS": 900,
+        "metricDefinition": "network_sum_timeLoss"
+      },
+      "metrics": {
+        "totalTimeLossVehicleS": 1200,
+        "expected": 100,
+        "departed": 100,
+        "arrived": 100,
+        "active": 0,
+        "notEntered": 0,
+        "teleported": 0,
+        "removed": 0,
+        "hasError": false,
+        "freight": {
+          "totalTimeLossVehicleS": 400,
+          "expected": 30,
+          "departed": 30,
+          "arrived": 30,
+          "active": 0,
+          "notEntered": 0,
+          "teleported": 0,
+          "removed": 0,
+          "hasError": false
+        }
+      }
+    },
+    "candidates": [
+      {
+        "nodeId": "A",
+        "packageId": "G-A",
+        "required": false,
+        "excluded": false,
+        "cost": {
+          "nodeId": "A",
+          "packageId": "G-A",
+          "amountVnd": 80000000,
+          "source": {
+            "kind": "assumed",
+            "reference": "Báo giá giả định G-A",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:25:00+07:00"
+          }
+        },
+        "trial": {
+          "id": "THU2-A",
+          "contextId": "BC2",
+          "candidateSetId": "T2",
+          "upgradedNodeId": "A",
+          "packageId": "G-A",
+          "source": {
+            "kind": "assumed",
+            "reference": "Hồ sơ giả định THU2-A, có nhóm xe hàng",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:15:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm1",
+            "baseConfigId": "bcf1",
+            "demandId": "bnc1",
+            "observationVersion": "QS1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 41,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 1170,
+            "expected": 100,
+            "departed": 100,
+            "arrived": 100,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 392,
+              "expected": 30,
+              "departed": 30,
+              "arrived": 30,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          }
+        }
+      },
+      {
+        "nodeId": "B",
+        "packageId": "G-B",
+        "required": false,
+        "excluded": false,
+        "cost": {
+          "nodeId": "B",
+          "packageId": "G-B",
+          "amountVnd": 60000000,
+          "source": {
+            "kind": "assumed",
+            "reference": "Báo giá giả định G-B",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:25:00+07:00"
+          }
+        },
+        "trial": {
+          "id": "THU2-B",
+          "contextId": "BC2",
+          "candidateSetId": "T2",
+          "upgradedNodeId": "B",
+          "packageId": "G-B",
+          "source": {
+            "kind": "assumed",
+            "reference": "Hồ sơ giả định THU2-B, có nhóm xe hàng",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:15:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm1",
+            "baseConfigId": "bcf1",
+            "demandId": "bnc1",
+            "observationVersion": "QS1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 41,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 1178,
+            "expected": 100,
+            "departed": 100,
+            "arrived": 100,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 388,
+              "expected": 30,
+              "departed": 30,
+              "arrived": 30,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          }
+        }
+      },
+      {
+        "nodeId": "C",
+        "packageId": "G-C",
+        "required": false,
+        "excluded": false,
+        "cost": {
+          "nodeId": "C",
+          "packageId": "G-C",
+          "amountVnd": 130000000,
+          "source": {
+            "kind": "assumed",
+            "reference": "Báo giá giả định G-C",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:25:00+07:00"
+          }
+        },
+        "trial": {
+          "id": "THU2-C",
+          "contextId": "BC2",
+          "candidateSetId": "T2",
+          "upgradedNodeId": "C",
+          "packageId": "G-C",
+          "source": {
+            "kind": "assumed",
+            "reference": "Hồ sơ giả định THU2-C, có nhóm xe hàng",
+            "version": "1",
+            "recordedAt": "2026-12-03T08:15:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm1",
+            "baseConfigId": "bcf1",
+            "demandId": "bnc1",
+            "observationVersion": "QS1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 41,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 1155,
+            "expected": 100,
+            "departed": 100,
+            "arrived": 100,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 380,
+              "expected": 30,
+              "departed": 30,
+              "arrived": 30,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          }
+        }
+      }
+    ]
+  }
+}

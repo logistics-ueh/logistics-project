@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -39,7 +39,9 @@ async function startServer(t) {
         return answer.json();
       },
       validity: async id => (await (await fetch(`${origin}/api/reports/${id}`, { headers })).json()).validity,
-      csv: async id => (await post(`/api/reports/${id}/export.csv`, {})).text(),
+      csv: async (id, table = "result") => (await post(`/api/reports/${id}/export.csv?table=${table}`, {})).text(),
+      report: async id => (await fetch(`${origin}/api/reports/${id}`, { headers })).json(),
+      history: async code => (await (await fetch(`${origin}/api/history?q=${encodeURIComponent(code)}`, { headers })).json()).reports,
     };
   }
   return { database, login };
@@ -161,4 +163,186 @@ test("saved plans show what changed when they are opened and exported", async t 
   const unverified = await e2.validity(reportId);
   assert.equal(unverified.status, "unverified");
   assert.ok(unverified.missing.length > 0);
+});
+
+const manifest = JSON.parse(await readFile(new URL("../data/manifest.json", import.meta.url), "utf8"));
+const routeOf = ({ caseId, role }) => role === "E2" ? "/api/e2/plans" : caseId === "e1-ung-vien" ? "/api/e1/candidates" : "/api/e1/advice";
+
+test("every sample case gives the documented result and a readable saved report", async t => {
+  const { login } = await startServer(t);
+  const clients = { E1: await login("e1.test"), E2: await login("e2.test") };
+  for (const entry of manifest.cases) {
+    const client = clients[entry.role];
+    const output = await client.send(routeOf(entry), await load(entry.caseId));
+    const { status, result, errors } = entry.expected;
+    assert.equal(output.status, status, entry.caseId);
+    for (const [key, value] of Object.entries(result ?? {})) {
+      const actual = key === "benefitVehicleS" ? output.result.benefits[0][key] : output.result[key];
+      assert.deepEqual(actual, value, `${entry.caseId} ${key}`);
+    }
+    for (const [index, error] of (errors ?? []).entries()) {
+      assert.deepEqual([output.errors[index].code, output.errors[index].path], [error.code, error.path], entry.caseId);
+    }
+    assert.deepEqual(output.versionNotices, entry.caseId === "e1-ung-vien" ? undefined : [], entry.caseId);
+    const saved = await client.report(output.reportId);
+    assert.equal(saved.report.ma_yc, output.requestId);
+    assert.ok(saved.report.ban_chup_bang.response.stage);
+  }
+});
+
+test("counts and other clocks are kept without being mixed into the queue rule", async t => {
+  const { database, login } = await startServer(t);
+  const e1 = await login("e1.test");
+  const counted = await e1.send("/api/e1/advice", await load("e1-so-dem"));
+  assert.match(counted.errors[0].message, /số đếm/);
+  assert.deepEqual(counted.queueSummary, [{ phaseId: "P1", observedTotal: 8, missingDirectionIds: ["H2"] },
+    { phaseId: "P2", observedTotal: 0, missingDirectionIds: ["H2"] }]);
+  const row = (await database.query("SELECT loai_do, gia_tri::float8 AS value, dinh_nghia FROM so_do_huong WHERE loai_do='count'")).rows[0];
+  assert.deepEqual(row, { loai_do: "count", value: 14, dinh_nghia: "passed_stop_line/300s" });
+  assert.equal((await database.query("SELECT nguon_den FROM cau_hinh_nut WHERE ma_ban_hs='HS2@1'")).rows[0].nguon_den, "Khai báo trong hồ sơ");
+
+  const simulated = await load("e1-dong-ho-mo-phong");
+  assert.equal((await e1.send("/api/e1/advice", simulated)).result.quality.observationAgeS, 3);
+  assert.deepEqual((await database.query("SELECT DISTINCT co_so_gio FROM bo_quan_sat ORDER BY 1")).rows.map(item => item.co_so_gio), ["SIM:RUN1", "UTC"]);
+  simulated.input.phaseReport.timeBase = "SIM:RUN2";
+  const mixed = await e1.send("/api/e1/advice", simulated);
+  assert.deepEqual(mixed.errors.map(error => error.code), ["TIME_BASE_MISMATCH"]);
+  assert.equal(mixed.fallback.status, "not_eligible");
+
+  const noSignal = await load("e1-so-dem");
+  noSignal.input.profile.signalized = false;
+  assert.equal((await e1.send("/api/e1/profile/check", noSignal)).errors[0].path, "/input/profile/signalized");
+});
+
+test("blocked requests keep their evidence in D3 to D7", async t => {
+  const { database, login } = await startServer(t);
+  const e1 = await login("e1.test");
+  const e2 = await login("e2.test");
+  const foreign = await load("e1-hop-le");
+  foreign.input.observation.nodeId = "B";
+  foreign.input.observation.source = {};
+  const blocked = await e1.send("/api/e1/advice", foreign);
+  const advice = await database.query(
+    `SELECT t.trang_thai, b.ma_ban_hs, b.ma_nut FROM tu_van t JOIN bo_quan_sat b USING(ma_ban_qs) WHERE t.ma_yc=$1`, [blocked.requestId]);
+  assert.deepEqual(advice.rows, [{ trang_thai: "blocked", ma_ban_hs: null, ma_nut: "B" }]);
+
+  const seed = await e2.send("/api/e2/compare/check", await load("e2-lech-seed"));
+  const pairs = await database.query("SELECT trang_thai, ket_qua_dieu_kien, ly_do FROM doi_chung WHERE ma_yc=$1 ORDER BY phien_ban", [seed.requestId]);
+  assert.deepEqual(pairs.rows.map(row => [row.trang_thai, row.ket_qua_dieu_kien]), [["pending_check", "pending"], ["rejected", "failed"]]);
+  assert.match(pairs.rows[1].ly_do, /seed/);
+
+  const partial = await load("e2-thieu-doi-chung");
+  partial.input.candidates[0].cost.amountVnd = null;
+  const plan = await e2.send("/api/e2/plans", partial);
+  assert.equal(plan.status, "blocked");
+  const readiness = await database.query(
+    "SELECT ma_nut, san_sang, loi_ich_s::float8 AS value FROM loi_ich_nut JOIN bo_loi_ich USING(ma_ban_li) WHERE ma_yc=$1 ORDER BY ma_nut", [plan.requestId]);
+  assert.deepEqual(readiness.rows, [{ ma_nut: "A", san_sang: "ready", value: 30 }, { ma_nut: "B", san_sang: "ready", value: 22 },
+    { ma_nut: "C", san_sang: "ready", value: 45 }, { ma_nut: "D", san_sang: "missing", value: null }]);
+  const conditions = await database.query(
+    "SELECT d.trang_thai, b.ma_nut, b.gia_vnd::float8 AS price, b.chat_luong FROM dieu_kien_dt d JOIN bao_gia b USING(ma_ban_dk) WHERE d.ma_yc=$1 ORDER BY 2", [plan.requestId]);
+  assert.deepEqual(conditions.rows[0], { trang_thai: "has_errors", ma_nut: "A", price: null, chat_luong: "invalid" });
+  assert.equal((await database.query("SELECT count(*)::int AS n FROM phuong_an WHERE ma_yc=$1", [plan.requestId])).rows[0].n, 0);
+
+  // Values that cannot be used must not turn a blocked request into a server error.
+  for (const change of [
+    input => { input.candidates = [null, { nodeId: 5 }]; }, input => { input.baseline = "x"; },
+    input => { input.baseline.metrics.expected = 1e300; input.candidates[0].trial.metrics = { freight: "x" }; },
+    input => { input.baseline.conditions.seed = 2 ** 40; }, input => { input.candidates.push(structuredClone(input.candidates[0])); },
+    input => { input.candidateSet.nodeIds = ["A", "B"]; }, input => { input.budget = null; },
+    input => { input.candidates[0].required = input.candidates[0].excluded = true; },
+  ]) {
+    const payload = await load("e2-nhieu-nut");
+    change(payload.input);
+    assert.equal((await e2.send("/api/e2/plans", payload)).status, "blocked", change.toString());
+  }
+  for (const change of [
+    input => { input.observation.measurements = [null, { metric: "count", directionId: "H1", value: 1e300 }]; },
+    input => { input.phaseReport = null; }, input => { input.phaseReport.elapsedS = 1e12; }, input => { input.profile = null; },
+    input => { input.observation.timeBase = 7; }, input => { input.observation.nodeId = 3; },
+  ]) {
+    const payload = await load("e1-hop-le");
+    change(payload.input);
+    assert.equal((await e1.send("/api/e1/advice", payload)).status, "blocked", change.toString());
+  }
+});
+
+test("a reused id and version is reported and the first copy stays", async t => {
+  const { login } = await startServer(t);
+  const e1 = await login("e1.test");
+  const e2 = await login("e2.test");
+  const first = await load("e1-hop-le");
+  const saved = await e1.send("/api/e1/advice", first);
+  const changed = structuredClone(first);
+  changed.input.observation.measurements[1].value = 9;
+  assert.deepEqual((await e1.send("/api/e1/advice", changed)).versionNotices.map(notice => notice.recordId), ["QS1"]);
+  assert.deepEqual((await e1.send("/api/e1/advice", first)).versionNotices, []);
+  assert.equal((await e1.report(saved.reportId)).report.ban_chup_bang.payload.input.observation.measurements[1].value, 0);
+
+  const plan = await load("e2-hop-le");
+  await e2.send("/api/e2/plans", plan);
+  plan.input.candidates[0].trial.metrics.totalTimeLossVehicleS = 95;
+  plan.input.budget.amountVnd += 1;
+  assert.deepEqual((await e2.send("/api/e2/plans", plan)).versionNotices.map(notice => notice.recordId), ["Khai báo ngân sách giả định I1", "THU1"]);
+});
+
+test("saved results are found by code and exported with their evidence", async t => {
+  const { login } = await startServer(t);
+  const e1 = await login("e1.test");
+  const e2 = await login("e2.test");
+  const other = await login("e2.other");
+  const advice = await e1.send("/api/e1/advice", await load("e1-hop-le"));
+  const blocked = await e1.send("/api/e1/advice", await load("e1-so-dem"));
+  const plan = await e2.send("/api/e2/plans", await load("e2-nhieu-nut"));
+  const found = async (client, code) => (await client.history(code)).map(row => row.ma_b_cao);
+  assert.deepEqual(await found(e1, "qs1-so-dem"), [blocked.reportId]);
+  const { report, tables } = await e1.report(advice.reportId);
+  assert.deepEqual(tables, ["result", "observation"]);
+  assert.deepEqual(await found(e1, report.ma_tu_van), [advice.reportId]);
+  const savedPlan = await e2.report(plan.reportId);
+  assert.deepEqual(savedPlan.tables, ["result", "comparison"]);
+  assert.deepEqual(await found(e2, `${savedPlan.report.ma_ban_pa}@${savedPlan.report.ban_phuong_an}`), [plan.reportId]);
+  assert.deepEqual(await found(other, plan.reportId), []);
+  assert.deepEqual(await found(e1, "không có mã này"), []);
+
+  assert.match(await e1.csv(blocked.reportId, "observation"), /"H2","Số đếm","14","xe","300"/);
+  const comparison = await e2.csv(plan.reportId, "comparison");
+  assert.match(comparison, /"THU2-A","Thử","A","G-A","Xe hàng","30","30","392"/);
+  assert.equal((await e1.post(`/api/reports/${blocked.reportId}/export.csv`, {})).status, 409);
+  assert.equal((await e1.post(`/api/reports/${advice.reportId}/export.csv?table=comparison`, {})).status, 409);
+});
+
+test("a failed write in D3, D6, D8 or D9 and a failed CSV keep the saved data and allow a retry", async t => {
+  const { database, login } = await startServer(t);
+  const e1 = await login("e1.test");
+  const e2 = await login("e2.test");
+  const advice = await load("e1-hop-le");
+  const plan = await load("e2-hop-le");
+  await e1.send("/api/e1/advice", advice);
+  const { reportId } = await e2.send("/api/e2/plans", plan);
+  const tables = ["yeu_cau", "eupor_request_payloads", "bo_quan_sat", "tu_van", "doi_chung", "bo_loi_ich", "dieu_kien_dt", "phuong_an", "bao_cao", "su_kien", "lan_xuat"];
+  const counts = async () => (await database.query(`SELECT ${tables.map(name => `(SELECT count(*)::int FROM ${name}) AS ${name}`).join(",")}`)).rows[0];
+  for (const [table, client, url, payload] of [["so_do_huong", e1, "/api/e1/advice", advice], ["loi_ich_nut", e2, "/api/e2/plans", plan],
+    ["phuong_an", e2, "/api/e2/plans", plan], ["bao_cao", e2, "/api/e2/plans", plan], ["su_kien", e1, "/api/e1/advice", advice]]) {
+    const before = await counts();
+    await database.query(`ALTER TABLE ${table} RENAME TO ${table}_off`);
+    const answer = await client.post(url, payload);
+    assert.equal(answer.status, 500, table);
+    assert.equal((await answer.json()).error.code, "INTERNAL_ERROR");
+    await database.query(`ALTER TABLE ${table}_off RENAME TO ${table}`);
+    assert.deepEqual(await counts(), before, `${table} must leave no partial rows`);
+    assert.equal((await client.send(url, payload)).status, "ok", `${table} retry`);
+  }
+
+  const original = (await e2.report(reportId)).report.ban_chup_bang;
+  await rm(exportDirectory, { recursive: true, force: true });
+  await writeFile(exportDirectory, "blocks the export folder");
+  const failed = await e2.post(`/api/reports/${reportId}/export.csv`, {});
+  assert.equal((await failed.json()).error.code, "EXPORT_FAILED");
+  const receipts = async () => (await database.query("SELECT trang_thai, tham_chieu_tep IS NULL AS no_file FROM lan_xuat ORDER BY luc_xuat")).rows;
+  assert.deepEqual(await receipts(), [{ trang_thai: "failed", no_file: true }]);
+  await rm(exportDirectory, { force: true });
+  assert.match(await e2.csv(reportId), /Tổng danh mục/);
+  assert.deepEqual((await receipts()).map(row => row.trang_thai), ["failed", "created"]);
+  assert.deepEqual((await e2.report(reportId)).report.ban_chup_bang, original);
 });

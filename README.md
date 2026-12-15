@@ -66,9 +66,10 @@ The archive is written under `.local-data/backups`. Store backups separately fro
 ```powershell
 npm test
 npm run bench
+npm run bench:http
 ```
 
-The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 writes and reports, server-side role and CSRF rejection, report privacy, CSV recording, candidate filtering, fallback advice, outdated-plan labels, and small E2 enumeration cases. The benchmark measures the E2 logic for 3, 8, and 16 nodes. It excludes HTTP, database writes, SUMO execution, and browser rendering, so its timing is not an acceptance result for the NFRs.
+The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 writes and reports, server-side role and CSRF rejection, report privacy, CSV recording, candidate filtering, fallback advice, outdated-plan labels, blocked requests kept in D3 to D7, search by code, failed writes with retry, and small E2 enumeration cases. The benchmark measures the E2 logic for 3, 8, and 16 nodes. It excludes HTTP, database writes, SUMO execution, and browser rendering, so its timing is not an acceptance result for the NFRs. `bench:http` measures complete requests, including validation and database writes, for NFR-W5-01 to 05. The group has not agreed on thresholds yet.
 
 ## Requirement status
 

@@ -15,7 +15,8 @@
     "db:restore:local": "node scripts/restore-local.js",
     "user:create": "node scripts/create-user.js",
     "test:integration": "node --test test/server.test.js",
-    "bench": "node scripts/benchmark.js"
+    "bench": "node scripts/benchmark.js",
+    "bench:http": "node scripts/benchmark-http.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

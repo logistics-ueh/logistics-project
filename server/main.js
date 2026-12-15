@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createDatabase } from "./database.js";
 import { authenticate, ensureAccounts, publicUser, readSession, revokeSession, verifyCsrf } from "./auth.js";
 import { executeCandidates, executeE1, executeE2 } from "./eupor.js";
+import { reportTable, tableNames } from "./report-tables.js";
 import { reportValidity } from "./validity.js";
 
 const rootDirectory = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -197,24 +198,34 @@ async function handleApi(request, response, database, url) {
     if (pathname === "/api/history" && request.method === "GET") {
       const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")) || 25));
       const role=session.user.role;
+      // FR-W5-43 and 44: find a saved result by any code that identifies it.
+      const search=(url.searchParams.get("q") ?? "").trim().toLowerCase().slice(0,100);
       const records=await database.query(
         `SELECT r.ma_b_cao, r.loai_bao_cao, r.moc_chot, r.do_phu, r.nhan_hieu_luc, r.trang_thai,
-          q.ma_yc, q.vai_tro, q.created_by
+          q.ma_yc, q.vai_tro, t.ma_tu_van, d.ma_ban_pa
          FROM bao_cao r JOIN yeu_cau q ON q.ma_yc=r.ma_yc
+         LEFT JOIN muc_tu_van t ON t.ma_b_cao=r.ma_b_cao LEFT JOIN muc_dau_tu d ON d.ma_b_cao=r.ma_b_cao
          WHERE ($1='Admin' OR (q.vai_tro=$1 AND q.created_by=$2))
-         ORDER BY r.moc_chot DESC LIMIT $3`,[role,session.user.id,limit]);
-      return sendJson(response,200,{reports:records.rows.map(({created_by,...row})=>row)});
+           AND ($4::text='' OR position($4::text in lower(concat_ws(' ',r.ma_b_cao,q.ma_yc,t.ma_tu_van,d.ma_ban_pa||'@1',
+             r.ban_chup_bang#>>'{payload,input,observation,id}',r.ban_chup_bang#>>'{payload,input,profile,id}',
+             r.ban_chup_bang#>>'{payload,input,contextId}',r.ban_chup_bang#>>'{payload,input,candidateSet,id}')))>0)
+         ORDER BY r.moc_chot DESC LIMIT $3`,[role,session.user.id,limit,search]);
+      return sendJson(response,200,{reports:records.rows});
     }
 
     const reportMatch=/^\/api\/reports\/([^/]+)$/.exec(pathname);
     if (reportMatch && request.method === "GET") {
       const result=await database.query(
-        `SELECT r.*,q.vai_tro,q.created_by
-         FROM bao_cao r JOIN yeu_cau q ON q.ma_yc=r.ma_yc WHERE r.ma_b_cao=$1`,[reportMatch[1]]);
+        `SELECT r.*,q.vai_tro,q.created_by,t.ma_tu_van,p.ma_ban_pa,p.phien_ban AS ban_phuong_an
+         FROM bao_cao r JOIN yeu_cau q ON q.ma_yc=r.ma_yc
+         LEFT JOIN muc_tu_van t ON t.ma_b_cao=r.ma_b_cao
+         LEFT JOIN muc_dau_tu d ON d.ma_b_cao=r.ma_b_cao LEFT JOIN phuong_an p ON p.ma_ban_pa=d.ma_ban_pa
+         WHERE r.ma_b_cao=$1`,[reportMatch[1]]);
       const report=result.rows[0];
       if (!report || !reportForRole(report,session.user)) throw fail(404,"REPORT_NOT_FOUND","Report was not found.");
       const {created_by,vai_tro,...publicReport}=report;
-      return sendJson(response,200,{report:publicReport,validity:await reportValidity(database,report)});
+      return sendJson(response,200,{report:publicReport,validity:await reportValidity(database,report),
+        tables:tableNames.filter(name=>reportTable(report,name))});
     }
 
     const exportMatch=/^\/api\/reports\/([^/]+)\/export\.csv$/.exec(pathname);
@@ -225,38 +236,11 @@ async function handleApi(request, response, database, url) {
          FROM bao_cao r JOIN yeu_cau q ON q.ma_yc=r.ma_yc WHERE r.ma_b_cao=$1`,[exportMatch[1]]);
       const report=result.rows[0];
       if(!report || !reportForRole(report,session.user)) throw fail(404,"REPORT_NOT_FOUND","Report was not found.");
-      const snapshot=report.ban_chup_bang;
-      const payload=snapshot?.payload;
-      const output=snapshot?.response;
-      if(!payload || !output?.result) throw fail(409,"REPORT_NOT_EXPORTABLE","Stored report has no successful result to export.");
+      let rows=reportTable(report,url.searchParams.get("table") ?? "result");
+      if(!rows) throw fail(409,"REPORT_NOT_EXPORTABLE","Stored report has no data for this table.");
       const validity=await reportValidity(database,report);
       const changedParts=[...validity.changes.map(change=>`${change.label}: ${change.saved} → ${change.current}`),
         ...validity.missing.map(part=>`Không đọc được: ${part}`)].join("; ");
-      let rows;
-      if(report.vai_tro === "E2" && output.stage === "plan") {
-        const resultData=output.result;
-        const baseline=payload.input.baseline;
-        const conditions=baseline.conditions;
-        const runWindow=`${conditions.startS}-${conditions.endS} s`;
-        rows=[["Báo cáo","Bối cảnh","Nút","Gói","Lần chạy mốc","Lần chạy thử","Nhãn dữ liệu","Mạng","Cấu hình","Nhu cầu","Seed","Quan sát","Khoảng chạy","Định nghĩa chỉ số","Nguồn","Lợi ích toàn bộ xe (giây-xe)","Lợi ích xe hàng (giây-xe)","Trạng thái chỉ số xe hàng","Được chọn","Lợi ích ước tính toàn danh mục (giây-xe)","Tổng chi (VND)","Còn lại (VND)","Giả định"],
-          ...resultData.benefits.map(item=>[report.ma_b_cao,resultData.contextId,item.nodeId,item.packageId,item.baselineRunId,item.trialRunId,
-            payload.provenance.kind,conditions.networkId,conditions.baseConfigId,conditions.demandId,conditions.seed,
-            conditions.observationVersion,runWindow,conditions.metricDefinition,
-            payload.provenance.reference,item.benefitVehicleS,item.freightBenefitVehicleS,item.freightStatus,
-            resultData.selectedNodeIds.includes(item.nodeId)?"Có":"Không",resultData.totalBenefitVehicleS,resultData.totalCostVnd,
-            resultData.remainingBudgetVnd,resultData.rationale]),
-          [report.ma_b_cao,resultData.contextId,"Tổng danh mục","",baseline.id,"",payload.provenance.kind,
-            conditions.networkId,conditions.baseConfigId,conditions.demandId,conditions.seed,conditions.observationVersion,
-            runWindow,conditions.metricDefinition,payload.provenance.reference,"","","","Có",resultData.totalBenefitVehicleS,
-            resultData.totalCostVnd,resultData.remainingBudgetVnd,resultData.rationale]];
-      } else if(report.vai_tro === "E1" && output.stage === "advice") {
-        const resultData=output.result;
-        rows=[["Báo cáo","Yêu cầu","Nút","Pha hiện tại","Hành động đề xuất","Pha đích","Tổng xanh (s)","Xanh còn lại/đề xuất (s)","Vàng chuyển tiếp (s)","Lý do","Nhãn dữ liệu","Nguồn","Phiên bản nguồn","Giả định","Loại phương án","Mốc quan sát"],
-          [report.ma_b_cao,output.requestId,resultData.nodeId,resultData.currentPhaseId,resultData.action,resultData.targetPhaseId,
-            resultData.greenTotalS,resultData.remainingGreenS,resultData.transitionYellowS,resultData.rationale,
-            payload.provenance.kind,payload.provenance.reference,payload.provenance.version,"Khuyến nghị cần người phụ trách xem xét",
-            resultData.origin === "fallback" ? `Dự phòng ${resultData.fallbackProgramId}` : "Thường",payload.input.observation.measuredAt]];
-      } else throw fail(409,"REPORT_NOT_EXPORTABLE","Report does not contain an exportable E1/E2 result.");
       rows=rows.map((row,index)=>[...row,...(index ? [validity.label,changedParts] : ["Nhãn hiệu lực lúc xuất","Thành phần đã đổi"])]);
       const csv="\uFEFF"+rows.map(row=>row.map(csvField).join(",")).join("\r\n");
       const bytes=Buffer.from(csv,"utf8");
@@ -330,7 +314,7 @@ export async function createEuporServer(options = {}) {
     } catch(error) {
       if(response.headersSent) { response.destroy(); return; }
       if(error.status>=500 || !error.status) process.stderr.write(`EUPOR request failed: ${error.code ?? error.name ?? "ERROR"}\n`);
-      sendJson(response,error.status??500,{error:{code:error.code??"INTERNAL_ERROR",message:error.status?error.message:"The request could not be completed.",...(error.details?{details:error.details}:{})}});
+      sendJson(response,error.status??500,{error:{code:error.status?error.code??"REQUEST_FAILED":"INTERNAL_ERROR",message:error.status?error.message:"The request could not be completed.",...(error.details?{details:error.details}:{})}});
     }
   });
   server.on("close",()=>database.close().catch(()=>{}));

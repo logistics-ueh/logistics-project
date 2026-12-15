@@ -16,6 +16,8 @@ const labels = {
   "e1-du-phong": "Thiếu H2, có chương trình dự phòng", "e1-ung-vien": "Tuyến mẫu A, 4 nút",
   "e2-hop-le": "Đối chứng hợp lệ — 100 triệu", "e2-ngan-sach-50tr": "Ngân sách 50 triệu",
   "e2-lech-seed": "Đối chứng lệch seed",
+  "e1-so-dem": "H2 chỉ có số đếm xe", "e1-dong-ho-mo-phong": "Mốc giờ theo đồng hồ mô phỏng",
+  "e2-nhieu-nut": "4 nút, có xe hàng — 200 triệu", "e2-thieu-doi-chung": "4 nút, nút D thiếu đối chứng",
 };
 const kind = { assumed: "Dữ liệu giả định", simulated: "Dữ liệu mô phỏng", observed: "Dữ liệu quan sát" };
 // A workspace is the role, except for views that open a different kind of file.
@@ -35,9 +37,13 @@ const locationRoute = () => location.hash.slice(1) || "/";
 let fixtures = [];
 let opener;
 let reportHistory = [];
+let reportSearch = "";
 const reportKinds = { operational: "Vận hành", comparison: "Đối chứng và lợi ích", investment: "Đầu tư", candidate_set: "Giao lộ ứng viên" };
 const reportStates = { ok: "Có kết quả", blocked: "Bị chặn" };
 const label = (labels, value) => show(labels[value] ?? value);
+const localTime = value => Number.isNaN(Date.parse(value)) ? String(value ?? "—") : new Date(value).toLocaleString("vi-VN");
+const moment = (value, entry) => String(entry?.timeBase ?? "").startsWith("SIM:") ? `giây ${value} trên đồng hồ ${entry.timeBase}` : value;
+const tableLabels = { result: "Xuất CSV kết quả", observation: "Xuất CSV quan sát", comparison: "Xuất CSV đối chứng" };
 
 function active() {
   const route = locationRoute();
@@ -117,7 +123,8 @@ function toolbar(workspace, state) {
 function profilePanel(data) {
   const profile = data.profile ?? {};
   return `<section class="panel"><h2>Hướng, làn và pha</h2>
-    ${definitions([["Các hướng", list(profile.directionIds).join(", ") || "—"],
+    ${definitions([["Đèn tín hiệu", profile.signalized === true ? "Có, khai báo trong hồ sơ" : profile.signalized === false ? "Không có đèn" : "Suy ra từ chương trình pha"],
+      ["Các hướng", list(profile.directionIds).join(", ") || "—"],
       ["Các làn", list(profile.lanes).map(lane => `${lane?.id ?? "—"} → ${list(lane?.directionIds).join(", ")}`).join(" · ") || "—"],
       ["Giới hạn lệch mốc", `${num(profile.maxPhaseSkewS)} giây`]])}
     ${table(["Pha", "Hướng phục vụ", "Min–max xanh"], list(profile.phases).map(phase =>
@@ -154,15 +161,16 @@ function observationPanel(data) {
   const report = data.phaseReport ?? {};
   const observation = data.observation ?? {};
   return `<section class="panel"><h2>Hàng chờ theo hướng</h2>
-    <p>${show(observation.id)} · ${show(observation.measuredAt)}</p>
-    ${table(["Hướng", "Số xe", "Trạng thái"], list(observation.measurements).map((row, index) => [
+    <p>${show(observation.id)} · ${show(moment(observation.measuredAt, observation))}</p>
+    ${table(["Hướng", "Loại số đo", "Số xe", "Trạng thái"], list(observation.measurements).map((row, index) => [
       show(row?.directionId),
+      row?.metric === "count" ? `Số đếm trong ${num(row.intervalS)} giây` : "Hàng chờ",
       row && typeof row === "object" ? `<input class="measure" type="number" min="0" step="1" aria-label="Số xe ${show(row.directionId ?? index + 1)}" data-measure="${index}" value="${show(row.value ?? "")}">` : "—",
       `<span id="measure-state-${index}">${measureState(row)}</span>`,
     ]))}
     <div class="phase-block">
       <h3>Pha đang được báo cáo</h3>
-      ${definitions([["Pha", report.phaseId], ["Đã xanh", `${num(report.elapsedS)} giây`], ["Bản tin", report.id], ["Mốc bản tin", report.observedAt]])}
+      ${definitions([["Pha", report.phaseId], ["Đã xanh", `${num(report.elapsedS)} giây`], ["Bản tin", report.id], ["Mốc bản tin", moment(report.observedAt, report)]])}
     </div>
     <div class="actions">${button("advice", "Tạo khuyến nghị")}${button("source", "Xem nguồn", true)}</div>
   </section>`;
@@ -197,17 +205,55 @@ function errorsHtml(errors) {
   return `<ul class="error-list">${errors.map(error => `<li><strong>${show(error.message)}</strong><br>${show(error.missingOrFix)}<code>${show(error.code)} ${show(error.path)}</code></li>`).join("")}</ul>`;
 }
 
+const resultTitles = { "ho-so": "Kết quả kiểm tra", "ung-vien": "Tập ứng viên", "quan-sat": "Khuyến nghị vận hành", "doi-chung": "Lợi ích theo nút", "chon-nut": "Phương án đầu tư" };
+const resultTitle = (view, status) => `<div class="status-title"><h2>${resultTitles[view]}</h2>${status}</div>`;
+
+function readinessHtml(rows) {
+  const requested = rows.filter(row => row.status !== "not_requested");
+  return `<h3>Mức sẵn sàng của từng nút</h3><p>Đủ dữ liệu ${num(requested.filter(row => row.status === "ready").length)}/${num(requested.length)} nút được yêu cầu.</p>
+    ${table(["Nút", "Trạng thái", "Lợi ích hoặc lý do thiếu"], rows.map(row => [show(row.nodeId),
+      row.status === "ready" ? pill("Đủ dữ liệu", "ok") : row.status === "missing" ? pill("Còn thiếu", "bad") : pill("Không yêu cầu"),
+      row.status === "ready" ? `${num(row.benefitVehicleS)} giây-xe` : show(row.reason)]))}`;
+}
+
+function queueSummaryHtml(rows) {
+  return `<h3>Hàng chờ đã quan sát theo pha</h3>${table(["Pha", "Tổng đã đo", "Hướng còn thiếu"], rows.map(row =>
+    [show(row.phaseId), `${num(row.observedTotal)} xe`, row.missingDirectionIds.length ? txtList(row.missingDirectionIds) : "Đủ"]))}`;
+}
+
+function traceHtml({ requestId, versionNotices }) {
+  return `${list(versionNotices).map(notice => `<div class="notice">${show(notice.message)}</div>`).join("")}
+    ${requestId ? `<p class="request-code">Mã yêu cầu: <code>${show(requestId)}</code></p>` : ""}`;
+}
+
+function freightHtml(row) {
+  if (row.freightStatus === "available") return `${num(row.freightBenefitVehicleS)} giây-xe${row.freightVehicleCount ? ` (${num(row.freightVehicleCount)} xe)` : ""}`;
+  return row.freightStatus === "incomplete" ? "Thiếu chỉ số xe hàng" : "Không có dữ liệu";
+}
+
 function resultHtml(route, state, readOnly = false) {
   const view = route.split("/").at(-1);
-  const titles = { "ho-so": "Kết quả kiểm tra", "ung-vien": "Tập ứng viên", "quan-sat": "Khuyến nghị vận hành", "doi-chung": "Lợi ích theo nút", "chon-nut": "Phương án đầu tư" };
   const outcome = state.result?.view === view ? state.result : null;
-  const title = status => `<div class="status-title"><h2>${titles[view]}</h2>${status}</div>`;
-  if (!outcome) return title(pill("Chờ thao tác")) + `<div class="result-placeholder">${icon("pulse")}<p>Chạy kiểm tra hoặc tính toán để xem kết quả từ dữ liệu đang mở.</p></div>`;
-  const { result, errors, stage, fallback } = outcome;
+  if (!outcome) return resultTitle(view, pill("Chờ thao tác")) + `<div class="result-placeholder">${icon("pulse")}<p>Chạy kiểm tra hoặc tính toán để xem kết quả từ dữ liệu đang mở.</p></div>`;
+  const trace = readOnly ? "" : traceHtml(outcome);
+  const saved = outcome.reportId && !readOnly ? button("save", "Xem báo cáo đã lưu", true) : "";
+  const { errors, stage } = outcome;
+  const actions = errors.length ? button("warnings", "Xem cảnh báo", true) + saved
+    : stage === "check" ? saved
+      : button("result-detail", "Xem căn cứ", true) + saved + (["plan", "advice"].includes(stage) && !readOnly ? button("csv", "Xuất CSV", true) : "");
+  return outcomeHtml(view, outcome, state.payload) + trace + (actions ? `<div class="actions">${actions}</div>` : "");
+}
+
+// Shared by the result panel and by saved reports, so both show the same content.
+function outcomeHtml(view, outcome, payload) {
+  const title = status => resultTitle(view, status);
+  const { result, errors, stage, fallback, readiness, queueSummary } = outcome;
+  const partial = errors.length || stage === "check";
+  const evidence = (partial && readiness ? readinessHtml(readiness) : "")
+    + (queueSummary?.some(row => row.missingDirectionIds.length) ? queueSummaryHtml(queueSummary) : "");
   if (errors.length) return title(pill("Bị chặn", "bad")) + `<div class="result-error">${errorsHtml(errors)}</div>`
-    + (fallback ? `<p>Dự phòng: ${show(fallback.reason)}</p>` : "")
-    + `<div class="actions">${button("warnings", "Xem cảnh báo", true)}</div>`;
-  if (stage === "check") return title(pill("Đã kiểm tra", "ok")) + '<div class="result-hero"><strong>Đạt điều kiện</strong><p>Có thể tiếp tục sang bước tiếp theo.</p></div>';
+    + (fallback ? `<p>Dự phòng: ${show(fallback.reason)}</p>` : "") + evidence;
+  if (stage === "check") return title(pill("Đã kiểm tra", "ok")) + '<div class="result-hero"><strong>Đạt điều kiện</strong><p>Có thể tiếp tục sang bước tiếp theo.</p></div>' + evidence;
   let content = "";
   if (stage === "candidates") {
     const { eligibleNodeIds, nodes, candidateSetId, version } = result;
@@ -227,28 +273,64 @@ function resultHtml(route, state, readOnly = false) {
         ...(result.origin === "fallback" ? [["Chương trình dự phòng", result.fallbackProgramId]] : [
           ["Điểm hàng chờ", Object.entries(result.phaseScores).map(([id, count]) => `${id} = ${num(count)} xe`).join(", ")],
           ["Lệch mốc", `${num(Math.abs(result.quality.observationAgeS - result.quality.phaseReportAgeS))} giây`]])])}
-      ${result.origin === "fallback" ? `<p>Không dùng phương án thường vì:</p><div class="result-error">${errorsHtml(result.fallbackReasons)}</div>` : ""}`;
+      ${result.origin === "fallback" ? `<p>Không dùng phương án thường vì:</p><div class="result-error">${errorsHtml(result.fallbackReasons)}</div>` : ""}${evidence}`;
   } else {
     if (stage === "plan") {
-      const budget = state.payload.input.budget.amountVnd;
+      const budget = payload.input.budget.amountVnd;
       content = `<div class="result-hero${result.selectedNodeIds.length ? "" : " result-empty"}"><strong data-testid="selected-nodes">${result.selectedNodeIds.length ? `Chọn ${txtList(result.selectedNodeIds)}` : "Danh mục rỗng hợp lệ"}</strong>
         <p>Còn lại <b data-testid="remaining-budget">${money(result.remainingBudgetVnd)}</b></p></div>
         <div class="budget-meter"><div><span>Đã dùng ngân sách</span><b>${budget > 0 ? num(100 * result.totalCostVnd / budget) : "0"}%</b></div>
         <meter min="0" max="${Math.max(1, budget)}" value="${result.totalCostVnd}" aria-label="Ngân sách đã dùng">${money(result.totalCostVnd)}</meter></div>
-        ${definitions([["Tổng chi", money(result.totalCostVnd)], ["Tổng lợi ích ước tính", `${num(result.totalBenefitVehicleS)} giây-xe`]])}`;
+        ${definitions([["Ngân sách", money(budget)], ["Tổng chi", money(result.totalCostVnd)], ["Tổng lợi ích ước tính", `${num(result.totalBenefitVehicleS)} giây-xe`]])}
+        ${table(["Nút / gói", "Giá gói", "Trong phương án"], payload.input.candidates.map(row => [`${show(row.nodeId)} / ${show(row.packageId)}`,
+          money(row.cost.amountVnd), result.selectedNodeIds.includes(row.nodeId) ? pill("Chọn", "ok") : pill("Không chọn")]))}`;
     }
     const coverage = result.coverage;
     content += `<p>Độ phủ ${show(coverage.evaluatedCount)}/${show(coverage.requestedCount)} nút yêu cầu · ${show(coverage.candidateSetCount)} nút trong tập</p>
       ${table(["Nút / gói", "Lần mốc / thử", "Lợi ích toàn bộ xe", "Lợi ích xe hàng"], result.benefits.map(row => [
         `${show(row.nodeId)} / ${show(row.packageId)}`, `${show(row.baselineRunId)} / ${show(row.trialRunId)}`,
         `<b data-testid="benefit-value">${num(row.benefitVehicleS)} giây-xe</b>`,
-        row.freightStatus === "available" ? `${num(row.freightBenefitVehicleS)} giây-xe` : "Không có dữ liệu",
+        freightHtml(row),
       ]))}`;
   }
   const status = stage === "candidates" ? pill("Đã lọc", "ok") : result.origin === "fallback" ? pill("Phương án dự phòng", "warn")
     : pill(stage === "advice" ? "Có khuyến nghị" : "Kết quả ước tính", "ok");
-  return title(status) + content
-    + `<div class="actions">${button("result-detail", "Xem căn cứ", true)}${readOnly ? "" : button("save", "Xem báo cáo đã lưu", true)}${["plan", "advice"].includes(stage) && !readOnly ? button("csv", "Xuất CSV", true) : ""}</div>`;
+  return title(status) + content;
+}
+
+function reportHtml({ report, validity, tables }) {
+  const { payload, response } = report.ban_chup_bang ?? {};
+  const view = { comparison: "doi-chung", investment: "chon-nut", candidate_set: "ung-vien" }[report.loai_bao_cao]
+    ?? (response?.stage === "check" ? "ho-so" : "quan-sat");
+  const { observation } = payload.input ?? {};
+  const codes = [["Mã báo cáo", report.ma_b_cao], ["Mã yêu cầu", report.ma_yc], ["Lưu lúc", localTime(report.moc_chot)],
+    ...(report.ma_tu_van ? [["Mã tư vấn", report.ma_tu_van]] : []),
+    ...(report.ma_ban_pa ? [["Mã phương án", `${report.ma_ban_pa} · phiên bản ${report.ban_phuong_an}`]] : []),
+    ["Nguồn dữ liệu", `${kind[payload.provenance?.kind] ?? "Nguồn chưa xác nhận"} · ${payload.provenance?.reference ?? "—"}`]];
+  const observed = view === "quan-sat" && list(observation?.measurements).length
+    ? `<h3>Quan sát ${show(observation.id)}</h3><p>Mốc đo ${show(moment(observation.measuredAt, observation))}</p>
+      ${table(["Hướng", "Loại số đo", "Số xe", "Chất lượng"], observation.measurements.map(row => [show(row?.directionId),
+        row?.metric === "count" ? `Số đếm trong ${num(row.intervalS)} giây` : "Hàng chờ", show(row?.value), measureState(row)]))}` : "";
+  const exports = currentAccount()?.readOnly ? "" : list(tables).map(name =>
+    `<button type="button" class="button secondary" data-export-report="${show(report.ma_b_cao)}" data-export-table="${name}">${tableLabels[name]}</button>`).join("");
+  return `${definitions(codes)}${validityHtml(validity)}<div class="saved-result">${outcomeHtml(view, response, payload)}</div>${observed}
+    ${response.result?.rationale ? `<h3>Căn cứ</h3><p>${show(response.result.rationale)}</p>` : ""}
+    ${list(response.basis).length ? `<h3>Nguồn đã dùng</h3>${sourceTable(response.basis)}` : ""}
+    <p class="login-error" id="export-error" role="alert" hidden></p>${exports ? `<div class="actions">${exports}</div>` : ""}`;
+}
+
+async function openReport(reportId) {
+  try {
+    const response = await apiRequest(`/api/reports/${encodeURIComponent(reportId)}`);
+    openDetail("Báo cáo đã lưu", reportHtml(await response.json()));
+  } catch (error) {
+    openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
+  }
+}
+
+async function exportReport(reportId, tableName = "result") {
+  const response = await apiRequest(`/api/reports/${encodeURIComponent(reportId)}/export.csv?table=${tableName}`, { method: "POST" });
+  download(await response.blob(), "text/csv;charset=utf-8", `eupor-${tableName}-${reportId}.csv`);
 }
 
 function sidebar(account, route) {
@@ -277,7 +359,10 @@ function dashboard(account) {
     ["Lần chạy mốc", sample.baseline?.id, "Mốc để tính lợi ích", "pulse"],
   ];
   const historyPanel = `<section class="panel report-history"><h2>Lịch sử báo cáo</h2>
-    ${reportHistory.length ? `<ul>${reportHistory.map(row => `<li><button type="button" class="history-link" data-report-id="${show(row.ma_b_cao)}"><strong>${label(reportKinds, row.loai_bao_cao)} · ${label(reportStates, row.trang_thai)}</strong><span>${show(row.ma_b_cao)}</span></button></li>`).join("")}</ul>` : '<p>Chưa có báo cáo đã lưu.</p>'}</section>`;
+    <form id="report-search" class="report-search" role="search"><label class="field">Tìm theo mã<input name="q" type="search" maxlength="100" value="${show(reportSearch)}" placeholder="Ví dụ QS1, BC1, RPT-…, TV-…, PA-…"></label>
+    <button class="button secondary" type="submit">Tìm</button></form>
+    ${reportHistory.length ? `<ul>${reportHistory.map(row => `<li><button type="button" class="history-link" data-report-id="${show(row.ma_b_cao)}"><strong>${label(reportKinds, row.loai_bao_cao)} · ${label(reportStates, row.trang_thai)}</strong><span>${show(localTime(row.moc_chot))} · ${show(row.ma_b_cao)}</span></button></li>`).join("")}</ul>`
+      : `<p>${reportSearch ? `Không tìm thấy báo cáo nào có mã “${show(reportSearch)}”.` : "Chưa có báo cáo đã lưu."}</p>`}</section>`;
   return `<div class="workspace">${sidebar(account,"/dashboard")}
     <main id="main" class="work-main route-enter dashboard" tabindex="-1">
       <div class="topline"><span>EUPOR / ${account.role} / Dashboard</span>${pill("Đã xác thực")}</div>
@@ -300,7 +385,7 @@ async function refreshReportHistory() {
     return;
   }
   try {
-    reportHistory = await loadReportHistory(25);
+    reportHistory = await loadReportHistory(25, reportSearch);
   } catch {
     reportHistory = [];
   }
@@ -429,17 +514,7 @@ app.addEventListener("click", async event => {
     return;
   }
   const reportLink = event.target.closest("[data-report-id]");
-  if (reportLink) {
-    try {
-      const response = await apiRequest(`/api/reports/${encodeURIComponent(reportLink.dataset.reportId)}`);
-      const { report, validity } = await response.json();
-      const snapshot = report.ban_chup_bang;
-      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Trạng thái: ${label(reportStates, report.trang_thai)} · Tạo lúc ${show(report.moc_chot)}</p>${validityHtml(validity)}<pre>${show(JSON.stringify(snapshot?.response ?? report, null, 2))}</pre>`);
-    } catch (error) {
-      openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
-    }
-    return;
-  }
+  if (reportLink) return openReport(reportLink.dataset.reportId);
   const action = event.target.closest("[data-action]")?.dataset.action;
   if (!action) return;
   const account = currentAccount();
@@ -458,6 +533,7 @@ app.addEventListener("click", async event => {
       return;
     }
     reportHistory = [];
+    reportSearch = "";
     for (const workspace of Object.keys(defaultCases)) useCase(workspace,defaultCases[workspace]);
     history.replaceState(null,"","#/");
     render(true);
@@ -529,36 +605,38 @@ app.addEventListener("click", async event => {
   }
   if (action === "result-detail" && outcome?.result) openDetail("Căn cứ kết quả",
     `<p>${show(outcome.result.rationale ?? "Lợi ích từng nút bằng tổng timeLoss lần mốc trừ tổng timeLoss lần nâng cấp.")}</p>${sourceTable(outcome.basis)}`);
-  if (action === "save" && outcome?.reportId) {
+  if (action === "save" && outcome?.reportId) await openReport(outcome.reportId);
+  if (action === "csv" && outcome?.result) {
     try {
-      const response = await apiRequest(`/api/reports/${encodeURIComponent(outcome.reportId)}`);
-      const { report, validity } = await response.json();
-      openDetail(`Báo cáo ${report.ma_b_cao}`, `<p>Đã lưu trong database lúc ${show(report.moc_chot)}.</p>${validityHtml(validity)}<pre>${show(JSON.stringify(report.ban_chup_bang?.response ?? report, null, 2))}</pre>`);
+      await exportReport(outcome.reportId);
     } catch (error) {
-      openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
-    }
-  }
-  if (action === "csv" && outcome?.stage === "plan" && outcome.result) {
-    try {
-      const response = await apiRequest(`/api/reports/${encodeURIComponent(outcome.reportId)}/export.csv`, { method: "POST" });
-      download(await response.blob(), "text/csv;charset=utf-8", `eupor-${outcome.reportId}.csv`);
-      await refreshReportHistory();
-    } catch (error) {
-      openDetail("Không xuất được báo cáo", `<p>${show(error.message)}</p>`);
-    }
-  }
-  if (action === "csv" && outcome?.stage === "advice" && outcome.result) {
-    try {
-      const response = await apiRequest(`/api/reports/${encodeURIComponent(outcome.reportId)}/export.csv`, { method: "POST" });
-      download(await response.blob(), "text/csv;charset=utf-8", `eupor-${outcome.reportId}.csv`);
-      await refreshReportHistory();
-    } catch (error) {
-      openDetail("Không xuất được báo cáo", `<p>${show(error.message)}</p>`);
+      openDetail("Không xuất được báo cáo", `<p>${show(error.message)}</p>${traceHtml({ requestId: outcome.requestId })}`);
     }
   }
 });
 
+dialog.addEventListener("click", async event => {
+  const target = event.target.closest("[data-export-report]");
+  if (!target) return;
+  const note = dialog.querySelector("#export-error");
+  note.hidden = true;
+  try {
+    await exportReport(target.dataset.exportReport, target.dataset.exportTable);
+  } catch (error) {
+    note.textContent = error.message;
+    note.hidden = false;
+  }
+});
+
 app.addEventListener("submit", async event => {
+  if (event.target.id === "report-search") {
+    event.preventDefault();
+    reportSearch = event.target.elements.q.value.trim();
+    await refreshReportHistory();
+    render();
+    document.querySelector("#report-search input")?.focus();
+    return;
+  }
   if (event.target.id !== "login-form") return;
   event.preventDefault();
   const {username,password} = event.target.elements;

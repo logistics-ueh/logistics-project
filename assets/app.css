@@ -280,7 +280,7 @@ dialog[open]::backdrop { opacity: 1; }
 .password-field input { padding-right: 51px; }
 .password-toggle { position: absolute; right: 2px; bottom: 2px; width: 44px; height: 36px; border: 0; border-radius: 7px; background: transparent; color: #AEDDF7; }
 .password-toggle:hover { background: #1c3550; }
-.login-panel .login-error { color: #FFB09F; margin: 0; }
+.login-panel .login-error, #export-error { color: #FFB09F; margin: 0; }
 .login-submit { font-size: 14px; }
 .demo-credentials { margin-top: 21px; border-top: 1px solid var(--line); padding-top: 17px; }
 .demo-credentials summary { color: var(--ink); cursor: pointer; font-weight: 650; }
@@ -307,7 +307,12 @@ button.logout { width: 100%; background: transparent; }
 .history-link { display: flex; width: 100%; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--shell); color: inherit; text-align: left; cursor: pointer; }
 .history-link:hover, .history-link:focus-visible { border-color: var(--azure); }
 .history-link span { color: var(--muted); }
-.dialog-body pre { max-height: 55vh; overflow: auto; padding: 12px; border-radius: 10px; background: var(--shell); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.report-search { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 10px; }
+.report-search .field { flex: 1 1 260px; }
+.report-search input { width: 100%; }
+.request-code { font-size: 13px; overflow-wrap: anywhere; }
+.saved-result { margin-top: 14px; }
+.dialog-body h3 { margin-top: 16px; }
 .dashboard-link { display: flex; gap: 11px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); text-decoration: none; transition: border-color var(--motion), background-color var(--motion); }
 .dashboard-link:hover { border-color: var(--azure); background: #152A40; }
 .dashboard-link .icon { color: #85D4F9; }

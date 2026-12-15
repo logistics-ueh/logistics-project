@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e1-dong-ho-mo-phong",
+  "role": "E1",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "Ca mẫu giả định dùng đồng hồ mô phỏng, nhóm tự đặt",
+    "version": "1"
+  },
+  "input": {
+    "requestId": "O1-DONG-HO",
+    "profile": {
+      "id": "HS1",
+      "nodeId": "A",
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ cấu hình mẫu HS1; giới hạn lệch 2 giây giả định demo",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:01:00+07:00"
+      },
+      "freshnessLimitS": 30,
+      "maxPhaseSkewS": 2,
+      "targetGreenTotalS": 25,
+      "directionIds": [
+        "H1",
+        "H2"
+      ],
+      "lanes": [
+        {
+          "id": "L1",
+          "directionIds": [
+            "H1"
+          ]
+        },
+        {
+          "id": "LN1",
+          "directionIds": [
+            "H2"
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "P1",
+          "minGreenS": 10,
+          "maxGreenS": 40,
+          "directionIds": [
+            "H1",
+            "H2"
+          ]
+        },
+        {
+          "id": "P2",
+          "minGreenS": 8,
+          "maxGreenS": 30,
+          "directionIds": [
+            "H2"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "fromPhaseId": "P1",
+          "toPhaseId": "P2",
+          "yellowS": 3
+        },
+        {
+          "fromPhaseId": "P2",
+          "toPhaseId": "P1",
+          "yellowS": 3
+        }
+      ]
+    },
+    "observation": {
+      "id": "QS1-DONG-HO",
+      "profileId": "HS1",
+      "profileVersion": "1",
+      "nodeId": "A",
+      "phaseReportId": "AP1-DONG-HO",
+      "measuredAt": 600,
+      "evaluatedAt": 603,
+      "source": {
+        "kind": "assumed",
+        "reference": "Phiếu giả định ghi theo giây của lần chạy RUN1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      },
+      "measurements": [
+        {
+          "directionId": "H1",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 8,
+          "status": "measured"
+        },
+        {
+          "directionId": "H2",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 0,
+          "status": "measured"
+        }
+      ],
+      "timeBase": "SIM:RUN1"
+    },
+    "phaseReport": {
+      "id": "AP1-DONG-HO",
+      "profileId": "HS1",
+      "profileVersion": "1",
+      "nodeId": "A",
+      "phaseId": "P1",
+      "state": "green",
+      "elapsedS": 12,
+      "observedAt": 600,
+      "source": {
+        "kind": "assumed",
+        "reference": "Bản tin pha giả định ghi theo giây của lần chạy RUN1",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      },
+      "timeBase": "SIM:RUN1"
+    }
+  }
+}

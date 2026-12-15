@@ -44,7 +44,14 @@
       "file": "e1-du-phong.json",
       "expected": {
         "status": "ok",
-        "result": {"origin": "fallback", "fallbackProgramId": "DP1", "action": "hold", "targetPhaseId": "P1", "greenTotalS": 25, "remainingGreenS": 13}
+        "result": {
+          "origin": "fallback",
+          "fallbackProgramId": "DP1",
+          "action": "hold",
+          "targetPhaseId": "P1",
+          "greenTotalS": 25,
+          "remainingGreenS": 13
+        }
       }
     },
     {
@@ -52,7 +59,15 @@
       "role": "E1",
       "workspace": "E1-candidates",
       "file": "e1-ung-vien.json",
-      "expected": {"status": "ok", "result": {"eligibleNodeIds": ["A", "D"]}}
+      "expected": {
+        "status": "ok",
+        "result": {
+          "eligibleNodeIds": [
+            "A",
+            "D"
+          ]
+        }
+      }
     },
     {
       "caseId": "e2-hop-le",
@@ -63,7 +78,11 @@
         "referenceId": "PA1",
         "result": {
           "benefitVehicleS": 30,
-          "coverage": {"candidateSetCount": 1, "requestedCount": 1, "evaluatedCount": 1},
+          "coverage": {
+            "candidateSetCount": 1,
+            "requestedCount": 1,
+            "evaluatedCount": 1
+          },
           "selectedNodeIds": [
             "A"
           ],
@@ -81,7 +100,11 @@
         "status": "ok",
         "result": {
           "benefitVehicleS": 30,
-          "coverage": {"candidateSetCount": 1, "requestedCount": 1, "evaluatedCount": 1},
+          "coverage": {
+            "candidateSetCount": 1,
+            "requestedCount": 1,
+            "evaluatedCount": 1
+          },
           "selectedNodeIds": [],
           "totalCostVnd": 0,
           "remainingBudgetVnd": 50000000,
@@ -101,6 +124,67 @@
             "code": "CONDITION_MISMATCH",
             "path": "/input/candidates/0/trial/conditions/seed",
             "missingOrFix": "Nạp lần nâng cấp có cùng seed 41 với MOC1."
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "e1-so-dem",
+      "role": "E1",
+      "file": "e1-so-dem.json",
+      "expected": {
+        "status": "blocked",
+        "result": null,
+        "errors": [
+          {
+            "code": "MEASUREMENT_MISSING",
+            "path": "/input/observation/measurements"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "e1-dong-ho-mo-phong",
+      "role": "E1",
+      "file": "e1-dong-ho-mo-phong.json",
+      "expected": {
+        "status": "ok",
+        "result": {
+          "action": "hold",
+          "targetPhaseId": "P1",
+          "greenTotalS": 25,
+          "remainingGreenS": 13
+        }
+      }
+    },
+    {
+      "caseId": "e2-nhieu-nut",
+      "role": "E2",
+      "file": "e2-nhieu-nut.json",
+      "expected": {
+        "status": "ok",
+        "result": {
+          "selectedNodeIds": [
+            "B",
+            "C"
+          ],
+          "totalCostVnd": 190000000,
+          "remainingBudgetVnd": 10000000,
+          "totalBenefitVehicleS": 67
+        }
+      }
+    },
+    {
+      "caseId": "e2-thieu-doi-chung",
+      "role": "E2",
+      "file": "e2-thieu-doi-chung.json",
+      "expected": {
+        "status": "blocked",
+        "result": null,
+        "errors": [
+          {
+            "code": "CANDIDATE_COVERAGE",
+            "path": "/input/candidates"
           }
         ]
       }

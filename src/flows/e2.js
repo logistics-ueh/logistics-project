@@ -69,7 +69,7 @@ function validateConditions(conditions, path, errors) {
   }
   for (const [key, label] of Object.entries(CONDITION_TEXT)) {
     const value = conditions[key];
-    const valid = key === "seed" ? Number.isSafeInteger(value)
+    const valid = key === "seed" ? Number.isSafeInteger(value) && Math.abs(value) <= 2 ** 31 - 1
       : key === "startS" || key === "endS" ? isNonnegative(value) : isText(value);
     if (!valid) errors.push(invalid(`${path}/${key}`, `Thiếu hoặc sai ${label}.`));
   }
@@ -255,6 +255,8 @@ function calculateBenefits(input) {
       freightBenefitMilli: freightAvailable
         ? toMilliVehicleSeconds(baselineFreight.totalTimeLossVehicleS) - toMilliVehicleSeconds(trialFreight.totalTimeLossVehicleS)
         : null,
+      freightVehicleCount: freightAvailable ? trialFreight.expected : null,
+      freightStatus: freightAvailable ? "available" : baselineFreight || trialFreight ? "incomplete" : "not_reported",
     };
   }).sort((left, right) => byId(left.nodeId, right.nodeId));
 }
@@ -264,8 +266,30 @@ function displayBenefits(benefits) {
     ...source,
     benefitVehicleS: benefitMilli / MILLI_PER_VEHICLE_SECOND,
     freightBenefitVehicleS: freightBenefitMilli === null ? null : freightBenefitMilli / MILLI_PER_VEHICLE_SECOND,
-    freightStatus: freightBenefitMilli === null ? "not_reported" : "available",
   }));
+}
+
+// FR-W5-30: one line for every node of the candidate set, with a benefit or the reason it is missing.
+export function assessReadiness(payload, errors) {
+  const input = payload?.input;
+  const set = input?.candidateSet;
+  if (!isRecord(set) || !uniqueNodeIds(set.nodeIds, true) || !Array.isArray(input.candidates)) return null;
+  const requested = new Set(Array.isArray(input.requestedNodeIds) ? input.requestedNodeIds : set.nodeIds);
+  const shared = errors.find(error => !error.path.startsWith(CANDIDATES) && !error.path.startsWith("/input/budget")
+    && !error.path.startsWith("/input/requestedNodeIds"));
+  return [...set.nodeIds].sort(byId).map(nodeId => {
+    const missing = (status, reason) => ({ nodeId, status, reason, benefitVehicleS: null });
+    if (!requested.has(nodeId)) return missing("not_requested", "Nút nằm ngoài tập con được yêu cầu.");
+    const indexes = input.candidates.flatMap((candidate, index) => candidate?.nodeId === nodeId ? [index] : []);
+    if (!indexes.length) return missing("missing", "Chưa nạp cặp đối chứng của nút này.");
+    if (indexes.length > 1) return missing("missing", "Nút xuất hiện nhiều lần trong hồ sơ.");
+    if (shared) return missing("missing", shared.message);
+    const path = `${CANDIDATES}/${indexes[0]}`;
+    const own = errors.find(error => error.path === path || error.path.startsWith(`${path}/trial`) || error.path === `${path}/packageId`);
+    if (own) return missing("missing", own.message);
+    const [benefit] = calculateBenefits({ ...input, candidates: [input.candidates[indexes[0]]] });
+    return { nodeId, status: "ready", reason: null, benefitVehicleS: benefit.benefitMilli / MILLI_PER_VEHICLE_SECOND };
+  });
 }
 
 function coverage(input) {
@@ -338,7 +362,24 @@ export function crossCheckPlan(input, benefits, plan) {
   return { status: matched ? "matched" : "mismatched", candidateCount, subsetsExamined, feasibleSubsets };
 }
 
+const withReadiness = (payload, output, errors) => ({ ...output, readiness: assessReadiness(payload, errors) });
+
+export function checkE2(payload) {
+  const errors = validateE2(payload);
+  return withReadiness(payload, response(payload, "E2", "check", errors,
+    errors.length ? null : { kind: "comparison_check", contextId: payload.input.contextId }, inputBasis(payload?.input, false)), errors);
+}
+
 export function evaluateE2(payload) {
+  const output = benefitOutput(payload);
+  return withReadiness(payload, output, output.errors);
+}
+
+export function runE2(payload) {
+  return withReadiness(payload, planOutput(payload), validateE2(payload));
+}
+
+function benefitOutput(payload) {
   const errors = validateE2(payload);
   const input = payload?.input;
   const basis = inputBasis(input, false);
@@ -350,7 +391,7 @@ export function evaluateE2(payload) {
   }, basis);
 }
 
-export function runE2(payload) {
+function planOutput(payload) {
   const errors = validateE2(payload, "plan");
   const input = payload?.input;
   const basis = inputBasis(input, true);

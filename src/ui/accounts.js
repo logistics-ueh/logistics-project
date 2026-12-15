@@ -27,8 +27,9 @@ const serverMessages = {
   ROLE_FORBIDDEN: "Vai trò này không được dùng chức năng đang chọn.",
   IMMUTABLE_VERSION_CONFLICT: "Nội dung đã đổi nhưng số phiên bản vẫn như cũ. Bản đã lưu được giữ nguyên. Hãy tăng số phiên bản của nguồn rồi gửi lại.",
   REPORT_NOT_FOUND: "Không tìm thấy báo cáo.",
-  REPORT_NOT_EXPORTABLE: "Báo cáo này không có kết quả để xuất CSV.",
+  REPORT_NOT_EXPORTABLE: "Báo cáo này không có dữ liệu cho bảng CSV đã chọn.",
   EXPORT_FAILED: "Không tạo hoặc không ghi nhận được tệp CSV.",
+  INTERNAL_ERROR: "Máy chủ gặp lỗi nên yêu cầu này chưa được lưu. Các báo cáo đã lưu trước đó vẫn giữ nguyên. Hãy thử lại.",
   PAYLOAD_TOO_LARGE: "Dữ liệu gửi lên quá lớn.",
 };
 const defaultServerMessage = "Không thể thực hiện thao tác trên máy chủ.";
@@ -98,8 +99,8 @@ export async function endSession() {
   csrfToken = null;
 }
 
-export async function loadReportHistory(limit = 25) {
-  const response = await apiRequest(`/api/history?limit=${encodeURIComponent(limit)}`);
+export async function loadReportHistory(limit = 25, search = "") {
+  const response = await apiRequest(`/api/history?limit=${encodeURIComponent(limit)}&q=${encodeURIComponent(search)}`);
   return (await response.json()).reports;
 }
 

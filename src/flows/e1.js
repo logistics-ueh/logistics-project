@@ -23,6 +23,12 @@ function validateProfile(profile, errors) {
   if (!uniqueIds(profile.directionIds)) {
     errors.push(invalid(`${PROFILE}/directionIds`, "Cấu hình cần danh sách mã hướng riêng biệt."));
   }
+  if (profile.signalized !== undefined && typeof profile.signalized !== "boolean") {
+    errors.push(invalid(`${PROFILE}/signalized`, "Cờ có đèn phải là true hoặc false."));
+  } else if (profile.signalized === false) {
+    errors.push(invalid(`${PROFILE}/signalized`, "Hồ sơ khai báo nút không có đèn nên không thể tư vấn pha.",
+      "Nạp hồ sơ của nút có đèn, hoặc sửa cờ có đèn nếu khai báo nhầm."));
+  }
   const directions = new Set(Array.isArray(profile.directionIds) ? profile.directionIds : []);
   if (Object.hasOwn(profile, "lanes")) {
     if (!Array.isArray(profile.lanes)) errors.push(invalid(`${PROFILE}/lanes`, "Danh sách làn phải là mảng."));
@@ -98,14 +104,25 @@ function validateMeasurements(observation, profile, errors) {
   }
   const directions = new Set(profile.directionIds);
   const reported = new Set();
+  const counted = new Set();
   for (const [index, measurement] of observation.measurements.entries()) {
     const row = `${path}/${index}`;
-    if (!isRecord(measurement) || !directions.has(measurement.directionId) || reported.has(measurement.directionId)) {
+    const seen = measurement?.metric === "count" ? counted : reported;
+    if (!isRecord(measurement) || !directions.has(measurement.directionId) || seen.has(measurement.directionId)) {
       errors.push(invalid(row, "Mã hướng bị thiếu, trùng hoặc ngoài cấu hình."));
       continue;
     }
     const { directionId, metric, unit, definition, status, value } = measurement;
-    reported.add(directionId);
+    seen.add(directionId);
+    // A count is kept as evidence. It never replaces the queue that the advice rule compares.
+    if (metric === "count") {
+      if (unit !== "vehicle" || definition !== "passed_stop_line" || !isCount(measurement.intervalS) || measurement.intervalS === 0
+        || status !== "measured" || !isCount(value)) {
+        errors.push(invalid(row, `Số đếm của ${directionId} thiếu giá trị, đơn vị, định nghĩa hoặc khoảng đếm.`,
+          `Cung cấp số xe qua vạch dừng của ${directionId} kèm khoảng đếm (intervalS) tính bằng giây.`));
+      }
+      continue;
+    }
     if (metric !== "queue" || unit !== "vehicle" || definition !== "stopped_at_lane_end") {
       errors.push(invalid(row, `Số đo của ${directionId} khác định nghĩa hàng chờ.`, `Cung cấp số xe dừng cuối làn cho ${directionId}.`));
     } else if (value === null && status === "missing") {
@@ -116,16 +133,35 @@ function validateMeasurements(observation, profile, errors) {
     }
   }
   for (const direction of new Set(profile.phases.flatMap(phase => phase.directionIds))) {
-    if (!reported.has(direction)) errors.push(issue("MEASUREMENT_MISSING", path, `Thiếu dòng đo hàng chờ cho ${direction}.`,
+    if (!reported.has(direction)) errors.push(issue("MEASUREMENT_MISSING", path, counted.has(direction)
+      ? `${direction} chỉ có số đếm xe, trong khi quy tắc tư vấn cần hàng chờ.` : `Thiếu dòng đo hàng chờ cho ${direction}.`,
       `Thêm bản ghi số xe hàng chờ đã đo cho ${direction}.`));
   }
 }
 
+// Times are ISO with a UTC offset, or seconds on a named simulation clock such as "SIM:RUN1".
+export const timeBaseOf = entry => entry?.timeBase ?? "UTC";
+const isTimeBase = base => base === "UTC" || (typeof base === "string" && /^SIM:\S+$/.test(base));
+const clockMs = (value, base) => base === "UTC" ? timeMs(value) : isNonnegative(value) ? value * 1000 : NaN;
+
 function validateTime(observation, report, freshnessLimitS, maxPhaseSkewS, errors) {
-  const evaluation = timeMs(observation.evaluatedAt);
-  if (!Number.isFinite(evaluation)) errors.push(invalid(`${OBS}/evaluatedAt`, "Giờ đánh giá cần thời điểm ISO có độ lệch UTC."));
-  const observed = timeMs(observation.measuredAt);
-  const reported = timeMs(report.observedAt);
+  const base = timeBaseOf(observation);
+  const reportBase = timeBaseOf(report);
+  for (const [value, path] of [[base, OBS], [reportBase, REPORT]]) {
+    if (!isTimeBase(value)) errors.push(invalid(`${path}/timeBase`, "Cơ sở thời gian phải là UTC hoặc SIM: kèm mã đồng hồ mô phỏng."));
+  }
+  if (!isTimeBase(base) || !isTimeBase(reportBase)) return;
+  if (base !== reportBase) {
+    errors.push(issue("TIME_BASE_MISMATCH", `${REPORT}/timeBase`,
+      `Quan sát dùng đồng hồ ${base}, bản tin pha dùng đồng hồ ${reportBase} nên không trừ được hai mốc.`,
+      "Nạp quan sát và bản tin pha lấy từ cùng một đồng hồ."));
+    return;
+  }
+  const evaluation = clockMs(observation.evaluatedAt, base);
+  if (!Number.isFinite(evaluation)) errors.push(invalid(`${OBS}/evaluatedAt`, base === "UTC"
+    ? "Giờ đánh giá cần thời điểm ISO có độ lệch UTC." : "Giờ đánh giá cần là số giây không âm trên đồng hồ mô phỏng."));
+  const observed = clockMs(observation.measuredAt, base);
+  const reported = clockMs(report.observedAt, base);
   for (const [time, path] of [[observed, `${OBS}/measuredAt`], [reported, `${REPORT}/observedAt`]]) {
     if (!Number.isFinite(time) || time > evaluation) {
       errors.push(invalid(path, "Mốc quan sát sai định dạng hoặc nằm sau giờ đánh giá."));
@@ -243,8 +279,9 @@ function attempt(branch, choice, accepted, reason) {
 
 function adviceResult(profile, observation, report, choice, details) {
   const { phase, hold, greenTotalS, remainingGreenS, transition } = choice;
-  const observedAt = timeMs(observation.measuredAt);
-  const evaluatedAt = timeMs(observation.evaluatedAt);
+  const base = timeBaseOf(observation);
+  const observedAt = clockMs(observation.measuredAt, base);
+  const evaluatedAt = clockMs(observation.evaluatedAt, base);
   return {
     kind: "recommendation", nodeId: profile.nodeId, currentPhaseId: report.phaseId,
     targetPhaseId: phase.id, action: hold ? "hold" : "change",
@@ -255,7 +292,7 @@ function adviceResult(profile, observation, report, choice, details) {
     quality: {
       inputStatus: details.fallbackReasons?.some(isQueueProblem) ? "queue_unusable" : "validated",
       observationAgeS: Number.isFinite(observedAt) ? (evaluatedAt - observedAt) / 1000 : null,
-      phaseReportAgeS: (evaluatedAt - timeMs(report.observedAt)) / 1000,
+      phaseReportAgeS: (evaluatedAt - clockMs(report.observedAt, base)) / 1000,
     },
   };
 }
@@ -288,13 +325,31 @@ function runFallback(payload, reasons, attempts, basis) {
   };
 }
 
+// FR-W5-13: keep the observed part of each phase total and name the directions that are missing.
+function summarizeQueue(profile, observation) {
+  const measurements = Array.isArray(observation?.measurements) ? observation.measurements.filter(isRecord) : [];
+  return profile.phases.map(phase => {
+    const queues = new Map(measurements.filter(row => row.metric === "queue" && row.status === "measured" && isCount(row.value))
+      .map(row => [row.directionId, row.value]));
+    return { phaseId: phase.id,
+      observedTotal: phase.directionIds.reduce((total, id) => total + (queues.get(id) ?? 0), 0),
+      missingDirectionIds: phase.directionIds.filter(id => !queues.has(id)) };
+  });
+}
+
 // chooseAdvice is the 4.2 rule. Tests replace it to check that 4.3 rejects an invalid normal choice.
 export function runE1(payload, chooseAdvice = propose) {
+  const output = advise(payload, chooseAdvice);
+  const { profile, observation } = payload?.input ?? {};
+  return { ...output, queueSummary: validateE1Profile(payload).length ? null : summarizeQueue(profile, observation) };
+}
+
+function advise(payload, chooseAdvice) {
   const errors = validateE1(payload);
   const { profile, observation, phaseReport: report } = payload?.input ?? {};
   const basis = [profile, observation, report].filter(isRecord);
   if (errors.length) return runFallback(payload, errors, [], basis);
-  const queue = new Map(observation.measurements.map(row => [row.directionId, row.value]));
+  const queue = new Map(observation.measurements.filter(row => row.metric === "queue").map(row => [row.directionId, row.value]));
   const scores = Object.fromEntries(profile.phases.map(phase =>
     [phase.id, phase.directionIds.reduce((total, id) => total + queue.get(id), 0)]));
   if (Object.values(scores).some(score => !isCount(score))) {
