@@ -463,16 +463,18 @@ async function saveConditions(db, requestId, input, output, comparison) {
 }
 
 async function savePlan(db, requestId, output, idConditions, benefitSet) {
-  if (!output.result) return null;
+  if (!idConditions) return null;
   const idPlan = id("PA-");
+  const blockedStatus = output.errors.some(error => error.code === "NO_FEASIBLE_PLAN") ? "infeasible" : "blocked";
   await db.query(
     `INSERT INTO phuong_an(ma_ban_pa,ma_ban_dk,ma_ban_li,ma_yc,ma_pa,phien_ban,phuong_phap,quy_tac_hoa,trang_thai,can_cu_toi_uu,tong_gia_vnd,du_vnd,tong_loi_ich_s,nhan_uoc_tinh,gia_dinh,n_yeu_cau,n_du,luc_lap)
      VALUES($1,$2,$3,$4,$5,1,'enumeration','benefit-desc,cost-asc,id-asc',$6,$7,$8,$9,$10,'estimated','benefit sums are additive estimates',$11,$12,now())`,
-    [idPlan,idConditions,benefitSet,requestId,`plan:${requestId}`,output.status === "ok" ? "optimal_for_demo_input" : "blocked",
-      output.result.rationale ?? output.errors[0]?.message ?? null,output.result.totalCostVnd ?? null,
-      output.result.remainingBudgetVnd ?? null,output.result.totalBenefitVehicleS ?? null,
-      output.result.coverage.requestedCount,output.result.coverage.evaluatedCount],
+    [idPlan,idConditions,benefitSet,requestId,`plan:${requestId}`,output.result ? "optimal_for_demo_input" : blockedStatus,
+      output.result?.rationale ?? output.errors[0]?.message ?? null,output.result?.totalCostVnd ?? null,
+      output.result?.remainingBudgetVnd ?? null,output.result?.totalBenefitVehicleS ?? null,
+      output.result?.coverage.requestedCount ?? null,output.result?.coverage.evaluatedCount ?? null],
   );
+  if (!output.result) return idPlan;
   for (const nodeId of output.result.selectedNodeIds ?? []) {
     await db.query("INSERT INTO nut_duoc_chon(ma_ban_pa,ma_nut) VALUES($1,$2)", [idPlan,nodeId]);
   }

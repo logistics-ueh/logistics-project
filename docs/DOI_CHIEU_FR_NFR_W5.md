@@ -58,7 +58,7 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-39 | Kiểm tra nghiệm và tính lại chi phí | Đạt | Tính lại chi phí, phần còn lại, lợi ích và ràng buộc. |
 | FR-W5-40 | Đối chiếu độc lập kết quả trên bộ thử nhỏ | Đạt | Với tối đa 3 nút, duyệt riêng mọi tập con rồi so kết quả. Trên 3 nút ghi không áp dụng. |
 | FR-W5-41 | Đóng gói kết quả đầu tư cùng giới hạn kết luận | Đạt | Kèm độ phủ, nguồn và giả định cộng lợi ích riêng. |
-| FR-W5-42 | Lưu và bàn giao phiên bản kết quả đầu tư | Đạt | Lưu D8 và mở lại được qua mã báo cáo. |
+| FR-W5-42 | Lưu và bàn giao phiên bản kết quả đầu tư | Đạt | Lưu D8 cả phương án chọn được lẫn kết quả bị chặn hoặc vô nghiệm, khi điều kiện đầu tư định danh được. Mở lại qua mã báo cáo hoặc mã phương án. |
 | FR-W5-43 | Tra cứu và xem kết quả tư vấn vận hành | Đạt | Tìm theo mã quan sát, tư vấn, yêu cầu hoặc báo cáo. Hiển thị số đo, chất lượng, mốc, đề xuất và lý do dạng bảng. |
 | FR-W5-44 | Tra cứu và xem phương án đầu tư | Đạt | Tìm theo mã phương án kèm phiên bản, bối cảnh hoặc tập. Hiển thị nút, giá từng gói, tổng chi, ngân sách và trạng thái dạng bảng. |
 | FR-W5-45 | Xác định tính hiện hành của phương án đầu tư | Đạt | Khi mở hoặc xuất, so với dữ liệu mới nhất về cấu hình, tập ứng viên, lần chạy, lợi ích, giá, ngân sách và ràng buộc. Gắn nhãn hiện hành, cần tính lại hoặc chưa xác minh được. |
@@ -66,7 +66,7 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-47 | Trả thông báo kiểm tra theo vai trò | Đạt | Lỗi, cảnh báo và tình trạng dùng được hiện theo vai trò, kèm trường, cách xử lý và mã yêu cầu. |
 | FR-W5-48 | Lưu dấu vết phiên xử lý và sự kiện xuất | Đạt | Ghi yêu cầu, báo cáo, sự kiện và lần xuất vào D9. |
 | FR-W5-49 | Chuẩn bị bảng báo cáo có bối cảnh | Đạt | Có bảng kết quả, bảng quan sát và bảng đối chứng, đều có nguồn, đơn vị, phiên bản và nhãn hiệu lực lúc xuất. |
-| FR-W5-50 | Xuất tệp CSV và trả trạng thái xuất | Đạt | CSV UTF-8 đúng vai trò, có mã xuất, mã băm và dấu vết. |
+| FR-W5-50 | Xuất tệp CSV và trả trạng thái xuất | Đạt | CSV UTF-8 đúng vai trò, có mã xuất, mã băm và dấu vết. Tạo được tệp nhưng ghi D9 lỗi thì vẫn giao tệp kèm mã xuất và báo lỗi nhật ký. |
 
 ## Yêu cầu phi chức năng
 

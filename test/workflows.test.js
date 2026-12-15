@@ -242,7 +242,10 @@ test("blocked requests keep their evidence in D3 to D7", async t => {
   const conditions = await database.query(
     "SELECT d.trang_thai, b.ma_nut, b.gia_vnd::float8 AS price, b.chat_luong FROM dieu_kien_dt d JOIN bao_gia b USING(ma_ban_dk) WHERE d.ma_yc=$1 ORDER BY 2", [plan.requestId]);
   assert.deepEqual(conditions.rows[0], { trang_thai: "has_errors", ma_nut: "A", price: null, chat_luong: "invalid" });
-  assert.equal((await database.query("SELECT count(*)::int AS n FROM phuong_an WHERE ma_yc=$1", [plan.requestId])).rows[0].n, 0);
+  const blockedPlan = (await e2.report(plan.reportId)).report;
+  assert.deepEqual((await database.query("SELECT ma_ban_pa, trang_thai, tong_gia_vnd FROM phuong_an WHERE ma_yc=$1", [plan.requestId])).rows,
+    [{ ma_ban_pa: blockedPlan.ma_ban_pa, trang_thai: "blocked", tong_gia_vnd: null }]);
+  assert.deepEqual((await e2.history(`${blockedPlan.ma_ban_pa}@1`)).map(row => row.ma_b_cao), [plan.reportId]);
 
   // Values that cannot be used must not turn a blocked request into a server error.
   for (const change of [
@@ -342,6 +345,13 @@ test("a failed write in D3, D6, D8 or D9 and a failed CSV keep the saved data an
   const receipts = async () => (await database.query("SELECT trang_thai, tham_chieu_tep IS NULL AS no_file FROM lan_xuat ORDER BY luc_xuat")).rows;
   assert.deepEqual(await receipts(), [{ trang_thai: "failed", no_file: true }]);
   await rm(exportDirectory, { force: true });
+  await database.query("ALTER TABLE lan_xuat RENAME TO lan_xuat_off");
+  const unlogged = await e2.post(`/api/reports/${reportId}/export.csv`, {});
+  assert.equal(unlogged.status, 200);
+  assert.equal(unlogged.headers.get("x-export-log"), "failed");
+  assert.match(unlogged.headers.get("x-export-id"), /^EXP-/);
+  assert.match(await unlogged.text(), /Tổng danh mục/);
+  await database.query("ALTER TABLE lan_xuat_off RENAME TO lan_xuat");
   assert.match(await e2.csv(reportId), /Tổng danh mục/);
   assert.deepEqual((await receipts()).map(row => row.trang_thai), ["failed", "created"]);
   assert.deepEqual((await e2.report(reportId)).report.ban_chup_bang, original);

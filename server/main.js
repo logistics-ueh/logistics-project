@@ -249,30 +249,21 @@ async function handleApi(request, response, database, url) {
       const fileName=`eupor-${report.ma_b_cao}-${exportId}.csv`;
       const temporaryFile=path.join(exportDirectory,`${fileName}.tmp`);
       const finalFile=path.join(exportDirectory,fileName);
-      let receiptWritten=false;
       try {
         await mkdir(exportDirectory,{recursive:true});
         await writeFile(temporaryFile,bytes,{flag:"wx"});
-        await insertExportReceipt(database,report,validity,exportId,fileName,digest,"created");
-        receiptWritten=true;
         await rename(temporaryFile,finalFile);
-      } catch (error) {
+      } catch {
         await rm(temporaryFile,{force:true}).catch(()=>{});
-        if(receiptWritten) {
-          await database.transaction(async tx=>{
-            await tx.query("UPDATE lan_xuat SET trang_thai='failed',tham_chieu_tep=NULL,ly_do=$2 WHERE ma_xuat=$1",[exportId,"Export file could not be finalized."]);
-            await tx.query(
-              `INSERT INTO su_kien(ma_sk,ma_yc,cong_doan,bat_dau,ket_thuc,co_so_gio,trang_thai,tham_chieu_vao,tham_chieu_ra)
-               VALUES($1,$2,'export',now(),now(),'UTC','failed',$3::jsonb,$4::jsonb)`,
-              [`SK-${randomUUID()}`,report.ma_yc,JSON.stringify({reportId:report.ma_b_cao}),JSON.stringify({exportId,fileName,error:"Export file could not be finalized."})],
-            );
-          }).catch(()=>{});
-        } else {
-          await insertExportReceipt(database,report,validity,exportId,fileName,null,"failed","Export file could not be written or recorded.").catch(()=>{});
-        }
-        throw fail(500,"EXPORT_FAILED","CSV could not be created and recorded.");
+        await insertExportReceipt(database,report,validity,exportId,fileName,null,"failed","Export file could not be written.").catch(()=>{});
+        throw fail(500,"EXPORT_FAILED","CSV could not be created.");
       }
-      response.writeHead(200,{"content-type":"text/csv; charset=utf-8","content-disposition":`attachment; filename="${fileName}"`,"content-length":bytes.length,"cache-control":"no-store","x-content-type-options":"nosniff"});
+      // FR-W5-50: a file that exists is still delivered when its trace in D9 could not be written.
+      const logged=await insertExportReceipt(database,report,validity,exportId,fileName,digest,"created").then(()=>true,error=>{
+        process.stderr.write(`EUPOR export ${exportId} was not logged: ${error.code ?? error.name}\n`);
+        return false;
+      });
+      response.writeHead(200,{"content-type":"text/csv; charset=utf-8","content-disposition":`attachment; filename="${fileName}"`,"content-length":bytes.length,"x-export-id":exportId,"x-export-log":logged?"recorded":"failed","cache-control":"no-store","x-content-type-options":"nosniff"});
       return response.end(bytes);
     }
     throw fail(404,"ROUTE_NOT_FOUND","API route not found.");

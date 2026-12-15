@@ -331,6 +331,8 @@ async function openReport(reportId) {
 async function exportReport(reportId, tableName = "result") {
   const response = await apiRequest(`/api/reports/${encodeURIComponent(reportId)}/export.csv?table=${tableName}`, { method: "POST" });
   download(await response.blob(), "text/csv;charset=utf-8", `eupor-${tableName}-${reportId}.csv`);
+  return response.headers.get("x-export-log") === "failed"
+    ? `Tệp CSV đã tải về, nhưng chưa ghi được nhật ký xuất. Mã xuất: ${response.headers.get("x-export-id")}.` : null;
 }
 
 function sidebar(account, route) {
@@ -608,7 +610,8 @@ app.addEventListener("click", async event => {
   if (action === "save" && outcome?.reportId) await openReport(outcome.reportId);
   if (action === "csv" && outcome?.result) {
     try {
-      await exportReport(outcome.reportId);
+      const warning = await exportReport(outcome.reportId);
+      if (warning) openDetail("Đã xuất, lỗi nhật ký", `<p>${show(warning)}</p>`);
     } catch (error) {
       openDetail("Không xuất được báo cáo", `<p>${show(error.message)}</p>${traceHtml({ requestId: outcome.requestId })}`);
     }
@@ -621,7 +624,9 @@ dialog.addEventListener("click", async event => {
   const note = dialog.querySelector("#export-error");
   note.hidden = true;
   try {
-    await exportReport(target.dataset.exportReport, target.dataset.exportTable);
+    const warning = await exportReport(target.dataset.exportReport, target.dataset.exportTable);
+    note.textContent = warning ?? "";
+    note.hidden = !warning;
   } catch (error) {
     note.textContent = error.message;
     note.hidden = false;
