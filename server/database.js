@@ -20,6 +20,8 @@ export async function createDatabase(options = {}) {
       idleTimeoutMillis: 30_000,
       ssl: process.env.DATABASE_SSL === "disable" ? false : { rejectUnauthorized: true },
     });
+    // Without a listener, a dropped idle connection would stop the whole server.
+    pool.on("error", error => process.stderr.write(`PostgreSQL connection lost: ${error.code ?? error.name}\n`));
     adapter = {
       dialect: "postgres",
       query: (sql, parameters = []) => pool.query(sql, parameters),

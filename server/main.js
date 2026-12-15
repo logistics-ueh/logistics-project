@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createDatabase } from "./database.js";
-import { authenticate, publicUser, readSession, revokeSession, verifyCsrf } from "./auth.js";
+import { authenticate, ensureAccounts, publicUser, readSession, revokeSession, verifyCsrf } from "./auth.js";
 import { executeCandidates, executeE1, executeE2 } from "./eupor.js";
 import { reportValidity } from "./validity.js";
 
@@ -12,6 +12,7 @@ const rootDirectory = path.resolve(fileURLToPath(new URL("../", import.meta.url)
 const port = Number(process.env.PORT ?? 8765);
 const cookieName = "eupor_session";
 const cookieSecure = process.env.COOKIE_SECURE === "true";
+const trustProxy = process.env.TRUST_PROXY === "true";
 const bodyLimit = 4 * 1024 * 1024;
 const exportDirectory = path.resolve(process.env.EXPORT_DIR ?? ".local-data/exports");
 const loginFailures = new Map();
@@ -77,7 +78,9 @@ function clearSessionCookie() {
 }
 
 function rateLimitKey(request) {
-  return request.socket.remoteAddress ?? "unknown";
+  // Behind a hosting proxy every visitor shares one socket address, so failures would lock out everyone.
+  const forwarded = trustProxy && request.headers["x-forwarded-for"]?.split(",")[0].trim();
+  return forwarded || request.socket.remoteAddress || "unknown";
 }
 
 function allowLoginAttempt(request, now = Date.now()) {
@@ -335,7 +338,8 @@ export async function createEuporServer(options = {}) {
 }
 
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  const {server}=await createEuporServer();
+  const {server,database}=await createEuporServer();
+  await ensureAccounts(database);
   const host=process.env.HOST ?? "127.0.0.1";
   server.listen(port,host,()=>process.stdout.write(`EUPOR backend listening on http://${host}:${port}\n`));
   const shutdown=()=>server.close(()=>process.exit(0));

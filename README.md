@@ -31,6 +31,17 @@ The account command asks for a username, role, and password in the terminal. It 
 
 To use a different local database directory, set `PGLITE_DATA_DIR`. Keep it outside Git. The server applies migrations automatically. `npm run db:migrate` can also apply migrations before starting the application.
 
+## Host on Render
+
+`render.yaml` describes one free Node.js web service and one free PostgreSQL database. The database accepts connections only from inside Render.
+
+1. Sign in to Render with GitHub and open **New > Blueprint**.
+2. Select this repository and the branch `feat/eupor-backend-postgres-d1-d9`.
+3. Enter `E1_PASSWORD`, `E2_PASSWORD`, and `ADMIN_PASSWORD` when Render asks. Each needs 12 to 256 characters. Do not write them in this repository.
+4. Apply the Blueprint. The server runs the migrations and creates `e1.demo`, `e2.demo`, and `admin.demo` at startup.
+
+Changing one of these variables changes that account's password at the next start and signs out its open sessions. Render documents that a free web service sleeps after 15 minutes without traffic and takes about a minute to wake, and that a free PostgreSQL database expires 30 days after creation. Reports are stored in PostgreSQL. The CSV file copy kept on the server's disk is lost when the service restarts; the downloaded file and the export record are not affected.
+
 ## Connect Supabase later
 
 Create a Supabase project and apply the SQL in `supabase/migrations` with the Supabase CLI or the SQL editor. Configure `DATABASE_URL` as the server-side PostgreSQL connection string from the project settings. Keep that private URL only in the backend environment. Never put it in browser code, GitHub Actions logs, `.env.example`, or a committed file.

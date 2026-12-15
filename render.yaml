@@ -1,0 +1,41 @@
+# Render Blueprint: one Node.js web service and one PostgreSQL database, both on the free plan.
+# Passwords are requested by Render when the Blueprint is created. Never write them here.
+databases:
+  - name: eupor-db
+    plan: free
+    region: singapore
+    databaseName: eupor
+    postgresMajorVersion: "17"
+    ipAllowList: [] # only the web service may connect
+
+services:
+  - type: web
+    name: eupor-logistics
+    runtime: node
+    plan: free
+    region: singapore
+    branch: feat/eupor-backend-postgres-d1-d9
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: 0.0.0.0
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_SSL # private network connection inside Render
+        value: disable
+      - key: DATABASE_URL
+        fromDatabase:
+          name: eupor-db
+          property: connectionString
+      - key: E1_PASSWORD
+        sync: false
+      - key: E2_PASSWORD
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

@@ -36,6 +36,31 @@ export async function createUser(database, { username, role, password }) {
   return publicUser(result.rows[0]);
 }
 
+const hostedAccounts = [
+  ["e1.demo", "E1", "E1_PASSWORD"], ["e2.demo", "E2", "E2_PASSWORD"], ["admin.demo", "Admin", "ADMIN_PASSWORD"],
+];
+
+// A hosted server has no terminal for user:create, so its accounts come from secret environment variables.
+export async function ensureAccounts(database, env = process.env) {
+  for (const [username, role, variable] of hostedAccounts) {
+    const password = env[variable];
+    if (!password) continue;
+    if (password.length < 12 || password.length > 256) throw new Error(`${variable} cần từ 12 đến 256 ký tự.`);
+    const user = (await database.query(
+      "SELECT user_id, password_salt, password_hash FROM eupor_auth_users WHERE lower(username)=$1", [username])).rows[0];
+    if (!user) {
+      await createUser(database, { username, role, password });
+      continue;
+    }
+    if (timingSafeEqual(await scrypt(password, user.password_salt, 64, { N: 16384, r: 8, p: 1 }), user.password_hash)) continue;
+    const { salt, passwordHash } = await createPasswordHash(password);
+    await database.transaction(async tx => {
+      await tx.query("UPDATE eupor_auth_users SET password_salt=$2, password_hash=$3 WHERE user_id=$1", [user.user_id, salt, passwordHash]);
+      await tx.query("UPDATE eupor_auth_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", [user.user_id]);
+    });
+  }
+}
+
 export function publicUser(user) {
   return { id: user.user_id, username: user.username, role: user.role, isActive: user.is_active };
 }
