@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { isCount, isNonnegative, isRecord, isText, response as flowResponse, timeMs, validateSource } from "../src/flows/common.js";
 import { runCandidates } from "../src/flows/candidates.js";
 import { runE1, timeBaseOf, validateE1Profile } from "../src/flows/e1.js";
-import { checkE2, evaluateE2, runE2, validateE2 } from "../src/flows/e2.js";
+import { checkE2, evaluateE2, isVnd, runE2, validateE2 } from "../src/flows/e2.js";
 
 const id = (prefix = "") => prefix + randomUUID();
 const version = source => Number.parseInt(source?.version, 10) || 1;
@@ -438,13 +438,13 @@ async function saveConditions(db, requestId, input, output, comparison) {
   await db.query(
     `INSERT INTO dieu_kien_dt(ma_ban_dk,ma_bc,ma_yc,ma_dieu_kien,phien_ban,ngan_sach_vnd,nguon_ngan_sach,che_do_tap,trang_thai,luc_lap)
      VALUES($1,$2,$3,$4,1,$5,$6::jsonb,$7,$8,now())`,
-    [idConditions,comparison.contextId,requestId,`budget:${requestId}`,isCount(input.budget.amountVnd) ? input.budget.amountVnd : null,
+    [idConditions,comparison.contextId,requestId,`budget:${requestId}`,isCount(input.budget.amountVnd) && isVnd(input.budget) ? input.budget.amountVnd : null,
       sourceJson(input.budget.source),input.requestedNodeIds === null ? "all" : "subset",faulty ? "has_errors" : "received"],
   );
   for (const candidate of input.candidates) {
     if (!isRecord(candidate) || !isText(candidate.nodeId) || !isText(candidate.packageId)) continue;
     const cost = isRecord(candidate.cost) ? candidate.cost : {};
-    const price = isCount(cost.amountVnd) ? cost.amountVnd : null;
+    const price = isCount(cost.amountVnd) && isVnd(cost) ? cost.amountVnd : null;
     const matches = cost.nodeId === candidate.nodeId && cost.packageId === candidate.packageId;
     await db.query("INSERT INTO nut_giao(ma_nut,ten_nut) VALUES($1,$1) ON CONFLICT DO NOTHING", [candidate.nodeId]);
     if (typeof candidate.required === "boolean" && typeof candidate.excluded === "boolean" && !(candidate.required && candidate.excluded)) await db.query(

@@ -1,6 +1,6 @@
 # Đối chiếu 50 FR và 20 NFR theo W5
 
-Ngày kiểm tra: 15/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..50 và NFR-W5-01..20. Đây là kết quả tự kiểm tra trong lúc phát triển, chưa phải nghiệm thu của nhóm hoặc giảng viên.
+Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..50 và NFR-W5-01..20. Đây là kết quả tự kiểm tra trong lúc phát triển, chưa phải nghiệm thu của nhóm hoặc giảng viên.
 
 | | Đạt | Một phần | Chưa có | Tổng |
 |---|---|---|---|---|
@@ -47,8 +47,8 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-28 | Tính lợi ích riêng từng giao lộ | Đạt | Tính mốc trừ biến thể theo giây-xe, giữ dấu âm. |
 | FR-W5-29 | Trình bày chỉ số riêng của nhóm xe hàng | Đạt | Tách nhóm xe hàng kèm số xe và giây-xe, đặt cạnh chỉ số toàn mạng. Hồ sơ có nhóm này nhưng thiếu chỉ số thì báo thiếu. Ca `e2-nhieu-nut` dùng số liệu giả định. |
 | FR-W5-30 | Ghi mức sẵn sàng của mọi ứng viên | Đạt | Lưu D6 một dòng cho mỗi nút trong tập: lợi ích hoặc lý do thiếu, kèm độ phủ. Thử bằng ca `e2-thieu-doi-chung`. |
-| FR-W5-31 | Kiểm tra giá trọn gói nâng cấp | Đạt | Nhận giá nguyên từ 0 VND kèm nguồn, đúng nút và gói. |
-| FR-W5-32 | Kiểm tra ngân sách được khai báo | Đạt | Chặn ngân sách trống, âm hoặc không nguyên. |
+| FR-W5-31 | Kiểm tra giá trọn gói nâng cấp | Đạt | Nhận giá nguyên từ 0 VND kèm nguồn, đúng nút và gói. Giá khai bằng đơn vị tiền khác bị chặn. |
+| FR-W5-32 | Kiểm tra ngân sách được khai báo | Đạt | Chặn ngân sách trống, âm, không nguyên hoặc khai bằng đơn vị tiền khác VND. |
 | FR-W5-33 | Kiểm tra phạm vi và ràng buộc lựa chọn | Đạt | Chặn nút vừa bắt buộc vừa cấm và nút ngoài tập. |
 | FR-W5-34 | Lưu phiên bản điều kiện đầu tư | Đạt | Lưu D7 cả khi giá, ngân sách hoặc ràng buộc còn lỗi, miễn là bối cảnh định danh được. Chi tiết lỗi nằm ở thông báo cùng mã yêu cầu. |
 | FR-W5-35 | Kiểm tra đủ dữ liệu trên tập được yêu cầu | Đạt | Nêu rõ nút còn thiếu lợi ích hoặc giá, không bỏ ngầm. |
@@ -56,7 +56,7 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-37 | Lập bài toán lựa chọn trong ngân sách | Đạt | Biến chọn nhị phân, tổng lợi ích, ràng buộc ngân sách, bắt buộc và cấm. |
 | FR-W5-38 | Tìm danh mục và ghi trạng thái giải | Đạt | Giải chính xác tối đa 16 nút, trả phương án, danh mục rỗng hoặc vô nghiệm. |
 | FR-W5-39 | Kiểm tra nghiệm và tính lại chi phí | Đạt | Tính lại chi phí, phần còn lại, lợi ích và ràng buộc. |
-| FR-W5-40 | Đối chiếu độc lập kết quả trên bộ thử nhỏ | Đạt | Với tối đa 3 nút, duyệt riêng mọi tập con rồi so kết quả. Trên 3 nút ghi không áp dụng. |
+| FR-W5-40 | Đối chiếu độc lập kết quả trên bộ thử nhỏ | Đạt | Với tối đa 3 nút, duyệt riêng mọi tập con rồi so kết quả. Trên 3 nút ghi không áp dụng. Kết luận hiện trên màn hình, trong báo cáo đã lưu và CSV. |
 | FR-W5-41 | Đóng gói kết quả đầu tư cùng giới hạn kết luận | Đạt | Kèm độ phủ, nguồn và giả định cộng lợi ích riêng. |
 | FR-W5-42 | Lưu và bàn giao phiên bản kết quả đầu tư | Đạt | Lưu D8 cả phương án chọn được lẫn kết quả bị chặn hoặc vô nghiệm, khi điều kiện đầu tư định danh được. Mở lại qua mã báo cáo hoặc mã phương án. |
 | FR-W5-43 | Tra cứu và xem kết quả tư vấn vận hành | Đạt | Tìm theo mã quan sát, tư vấn, yêu cầu hoặc báo cáo. Hiển thị số đo, chất lượng, mốc, đề xuất và lý do dạng bảng. |
@@ -95,6 +95,6 @@ NFR-W5-01 đến 05: nhóm chốt ngưỡng ngày 15/12/2026, mỗi lần chạy
 | NFR-W5-19 | Đối chiếu thay đổi trên cả đường xem và xuất | Đạt | Đã đổi từng thành phần trong test, nhãn đúng ở cả lúc mở và lúc xuất. Báo cáo gốc không bị sửa. |
 | NFR-W5-20 | Đọc lại tệp báo cáo UTF-8 | Đạt | CSV có BOM UTF-8, đọc đúng tiếng Việt, có nguồn, đơn vị và nhãn hiệu lực. |
 
-Cách đo thời gian: chạy `npm run bench:http`, 21 thao tác, mỗi thao tác 30 lần qua HTTP, gồm kiểm tra và ghi PGlite trong bộ nhớ, trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0). Lệnh in kích thước dữ liệu, mức 95%, lần chậm nhất và kết luận đạt hay không; chỉ cần một lần chạy từ 1000 ms trở lên là báo không đạt. Trong đợt đo ngày 15/12/2026, lần chậm nhất là 254,0 ms.
+Cách đo thời gian: chạy `npm run bench:http`, 21 thao tác, mỗi thao tác 30 lần qua HTTP, gồm kiểm tra và ghi PGlite trong bộ nhớ, trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0). Lệnh in kích thước dữ liệu, mức 95%, lần chậm nhất và kết luận đạt hay không; chỉ cần một lần chạy từ 1000 ms trở lên là báo không đạt. Trong đợt đo ngày 15/12/2026, lần chậm nhất là 254,0 ms. Chạy lại ngày 16/12/2026 sau khi bổ sung FR-W5-31, 32, 40: vẫn đạt, chậm nhất 227,4 ms.
 
 Giới hạn: số liệu không gồm vẽ giao diện, đường mạng và thời gian web miễn phí trên Render thức dậy sau khi ngủ. Chưa đo trên bản web đang chạy ở Render.

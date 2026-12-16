@@ -315,6 +315,23 @@ test("saved results are found by code and exported with their evidence", async t
   assert.equal((await e1.post(`/api/reports/${advice.reportId}/export.csv?table=comparison`, {})).status, 409);
 });
 
+test("another currency is blocked in D7 and the independent check reaches the CSV file", async t => {
+  const { database, login } = await startServer(t);
+  const e2 = await login("e2.test");
+  const payload = await load("e2-hop-le");
+  const small = await e2.send("/api/e2/plans", payload);
+  assert.match(await e2.csv(small.reportId), /"Đối chiếu độc lập"[^]*"Khớp, đã duyệt riêng 2 tổ hợp của 1 nút"/);
+  const large = await e2.send("/api/e2/plans", await load("e2-nhieu-nut"));
+  assert.match(await e2.csv(large.reportId), /"Không áp dụng vì có 4 nút/);
+
+  payload.input.budget.currency = payload.input.candidates[0].cost.currency = "USD";
+  const blocked = await e2.send("/api/e2/plans", payload);
+  assert.equal(blocked.status, "blocked");
+  const conditions = await database.query(
+    `SELECT d.ngan_sach_vnd, d.trang_thai, b.gia_vnd, b.chat_luong FROM dieu_kien_dt d JOIN bao_gia b USING(ma_ban_dk) WHERE d.ma_yc=$1`, [blocked.requestId]);
+  assert.deepEqual(conditions.rows, [{ ngan_sach_vnd: null, trang_thai: "has_errors", gia_vnd: null, chat_luong: "invalid" }]);
+});
+
 test("a failed write in D3, D6, D8 or D9 and a failed CSV keep the saved data and allow a retry", async t => {
   const { database, login } = await startServer(t);
   const e1 = await login("e1.test");

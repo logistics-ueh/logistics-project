@@ -132,10 +132,19 @@ function compareRuns(baseline, trial, path, errors) {
     `${path}/metrics/expected`, "Hai lần chạy khác số xe dự kiến.", "Dùng cùng tập xe ở lần mốc và lần nâng cấp."));
 }
 
+// Amounts are one-time VND. A file that names another currency must not be read as VND.
+export const isVnd = money => money?.currency === undefined || money.currency === "VND";
+
+function validateCurrency(money, path, label, errors) {
+  if (isRecord(money) && !isVnd(money)) errors.push(invalid(`${path}/currency`, `${label} phải tính bằng VND.`,
+    "Quy đổi số tiền sang VND rồi ghi currency là VND, hoặc bỏ trường này."));
+}
+
 function validatePlanFields(input, errors) {
   if (!isRecord(input.budget) || !isCount(input.budget.amountVnd)) {
     errors.push(invalid("/input/budget/amountVnd", "Ngân sách phải là số nguyên VND không âm."));
   }
+  validateCurrency(input.budget, "/input/budget", "Ngân sách", errors);
   validateSource(input.budget?.source, "/input/budget/source", errors);
   if (input.candidates.length > MAX_PLAN_CANDIDATES) {
     errors.push(invalid(CANDIDATES, `Bộ giải demo nhận tối đa ${MAX_PLAN_CANDIDATES} nút.`,
@@ -155,6 +164,7 @@ function validatePlanFields(input, errors) {
       errors.push(invalid(`${path}/cost/amountVnd`, "Thiếu giá gói hoặc giá VND không hợp lệ.",
         `Bổ sung giá nguyên theo VND cho gói ${candidate.packageId} tại ${candidate.nodeId}.`));
     }
+    validateCurrency(candidate.cost, `${path}/cost`, `Giá gói ${candidate.packageId} tại ${candidate.nodeId}`, errors);
     validateSource(candidate.cost?.source, `${path}/cost/source`, errors);
     if (isRecord(candidate.cost)) {
       for (const key of ["nodeId", "packageId"]) {
@@ -362,6 +372,12 @@ export function crossCheckPlan(input, benefits, plan) {
   return { status: matched ? "matched" : "mismatched", candidateCount, subsetsExamined, feasibleSubsets };
 }
 
+export function crossCheckText(crossCheck) {
+  if (crossCheck?.status === "matched") return `Khớp, đã duyệt riêng ${crossCheck.subsetsExamined} tổ hợp của ${crossCheck.candidateCount} nút`;
+  if (crossCheck?.status === "not_applicable") return `Không áp dụng vì có ${crossCheck.candidateCount} nút, chỉ đối chiếu khi tối đa ${MAX_CROSS_CHECK_CANDIDATES} nút`;
+  return null;
+}
+
 // FR-W5-39: recompute cost, benefit and constraints from the input instead of trusting the search.
 export function recheckPlan(input, benefits, plan) {
   const selected = new Set(plan.ids);
@@ -419,8 +435,8 @@ function planOutput(payload) {
   const crossCheck = crossCheckPlan(input, benefits, plan);
   if (crossCheck.status === "mismatched") return response(payload, "E2", "plan", [issue("PLAN_CHECK_FAILED", CANDIDATES,
     "Phương án không khớp khi đối chiếu bằng cách duyệt độc lập mọi tập con.", "Kiểm tra bộ giải trước khi sử dụng kết quả.")], null, basis);
-  if (!plan) return response(payload, "E2", "plan", [issue("NO_FEASIBLE_PLAN", "/input/budget/amountVnd",
-    "Ngân sách không đủ cho các nút bắt buộc.", "Kiểm tra tổng giá nhóm bắt buộc hoặc điều chỉnh ngân sách.")], null, basis);
+  if (!plan) return { ...response(payload, "E2", "plan", [issue("NO_FEASIBLE_PLAN", "/input/budget/amountVnd",
+    "Ngân sách không đủ cho các nút bắt buộc.", "Kiểm tra tổng giá nhóm bắt buộc hoặc điều chỉnh ngân sách.")], null, basis), crossCheck };
   const { passed, totalCostVnd, totalBenefitMilli, remainingBudgetVnd } = recheckPlan(input, benefits, plan);
   if (!passed) {
     return response(payload, "E2", "plan", [issue("PLAN_CHECK_FAILED", CANDIDATES,

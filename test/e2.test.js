@@ -81,6 +81,17 @@ test("E2 keeps required-node rules and reports an infeasible required budget", (
   const output = runE2(payload);
   assert.equal(output.status, "blocked");
   assert.equal(output.errors[0].code, "NO_FEASIBLE_PLAN");
+  assert.equal(output.crossCheck.status, "matched");
+});
+
+test("E2 rejects a price or a budget in another currency", () => {
+  const payload = threeCandidatePayload();
+  payload.input.budget.currency = payload.input.candidates[0].cost.currency = "VND";
+  assert.equal(runE2(payload).status, "ok");
+  payload.input.budget.currency = payload.input.candidates[0].cost.currency = "USD";
+  const output = runE2(payload);
+  assert.equal(output.status, "blocked");
+  assert.deepEqual(output.errors.map(error => error.path), ["/input/budget/currency", "/input/candidates/0/cost/currency"]);
 });
 
 function payloadWithNodes(count) {

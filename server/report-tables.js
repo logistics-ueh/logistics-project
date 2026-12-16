@@ -1,5 +1,6 @@
 // Report tables with their context (FR-W5-49). The CSV export uses them as they are.
 import { timeBaseOf } from "../src/flows/e1.js";
+import { crossCheckText } from "../src/flows/e2.js";
 
 const list = value => Array.isArray(value) ? value : [];
 const metricNames = { queue: "Hàng chờ", count: "Số đếm" };
@@ -10,18 +11,18 @@ function investmentTable(report, payload, resultData) {
   const baseline=payload.input.baseline;
   const conditions=baseline.conditions;
   const runWindow=`${conditions.startS}-${conditions.endS} s`;
-  return [["Báo cáo","Bối cảnh","Nút","Gói","Lần chạy mốc","Lần chạy thử","Nhãn dữ liệu","Mạng","Cấu hình","Nhu cầu","Seed","Quan sát","Khoảng chạy","Định nghĩa chỉ số","Nguồn","Lợi ích toàn bộ xe (giây-xe)","Lợi ích xe hàng (giây-xe)","Trạng thái chỉ số xe hàng","Được chọn","Lợi ích ước tính toàn danh mục (giây-xe)","Tổng chi (VND)","Còn lại (VND)","Giả định","Số xe hàng","Giá gói (VND)"],
+  return [["Báo cáo","Bối cảnh","Nút","Gói","Lần chạy mốc","Lần chạy thử","Nhãn dữ liệu","Mạng","Cấu hình","Nhu cầu","Seed","Quan sát","Khoảng chạy","Định nghĩa chỉ số","Nguồn","Lợi ích toàn bộ xe (giây-xe)","Lợi ích xe hàng (giây-xe)","Trạng thái chỉ số xe hàng","Được chọn","Lợi ích ước tính toàn danh mục (giây-xe)","Tổng chi (VND)","Còn lại (VND)","Giả định","Số xe hàng","Giá gói (VND)","Đối chiếu độc lập"],
     ...resultData.benefits.map(item=>[report.ma_b_cao,resultData.contextId,item.nodeId,item.packageId,item.baselineRunId,item.trialRunId,
       payload.provenance.kind,conditions.networkId,conditions.baseConfigId,conditions.demandId,conditions.seed,
       conditions.observationVersion,runWindow,conditions.metricDefinition,
       payload.provenance.reference,item.benefitVehicleS,item.freightBenefitVehicleS,item.freightStatus,
       resultData.selectedNodeIds.includes(item.nodeId)?"Có":"Không",resultData.totalBenefitVehicleS,resultData.totalCostVnd,
       resultData.remainingBudgetVnd,resultData.rationale,item.freightVehicleCount,
-      payload.input.candidates.find(candidate=>candidate.nodeId===item.nodeId)?.cost?.amountVnd]),
+      payload.input.candidates.find(candidate=>candidate.nodeId===item.nodeId)?.cost?.amountVnd,crossCheckText(resultData.crossCheck)]),
     [report.ma_b_cao,resultData.contextId,"Tổng danh mục","",baseline.id,"",payload.provenance.kind,
       conditions.networkId,conditions.baseConfigId,conditions.demandId,conditions.seed,conditions.observationVersion,
       runWindow,conditions.metricDefinition,payload.provenance.reference,"","","","Có",resultData.totalBenefitVehicleS,
-      resultData.totalCostVnd,resultData.remainingBudgetVnd,resultData.rationale,"",""]];
+      resultData.totalCostVnd,resultData.remainingBudgetVnd,resultData.rationale,"","",crossCheckText(resultData.crossCheck)]];
 }
 
 function adviceTable(report, payload, output) {

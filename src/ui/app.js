@@ -1,6 +1,6 @@
 import { runE1, validateE1Profile } from "../flows/e1.js";
 import { runCandidates } from "../flows/candidates.js";
-import { evaluateE2, runE2, validateE2 } from "../flows/e2.js";
+import { crossCheckText, evaluateE2, runE2, validateE2 } from "../flows/e2.js";
 import { icon } from "./icons.js";
 import { areas, currentAccount, apiRequest, authenticate, endSession, loadReportHistory, loginForm, restoreSession, roleSections, profileDialog, wireProfileTabs } from "./accounts.js";
 
@@ -252,7 +252,8 @@ function outcomeHtml(view, outcome, payload) {
   const evidence = (partial && readiness ? readinessHtml(readiness) : "")
     + (queueSummary?.some(row => row.missingDirectionIds.length) ? queueSummaryHtml(queueSummary) : "");
   if (errors.length) return title(pill("Bị chặn", "bad")) + `<div class="result-error">${errorsHtml(errors)}</div>`
-    + (fallback ? `<p>Dự phòng: ${show(fallback.reason)}</p>` : "") + evidence;
+    + (fallback ? `<p>Dự phòng: ${show(fallback.reason)}</p>` : "")
+    + (outcome.crossCheck ? `<p>Đối chiếu độc lập: ${show(crossCheckText(outcome.crossCheck))}</p>` : "") + evidence;
   if (stage === "check") return title(pill("Đã kiểm tra", "ok")) + '<div class="result-hero"><strong>Đạt điều kiện</strong><p>Có thể tiếp tục sang bước tiếp theo.</p></div>' + evidence;
   let content = "";
   if (stage === "candidates") {
@@ -281,7 +282,8 @@ function outcomeHtml(view, outcome, payload) {
         <p>Còn lại <b data-testid="remaining-budget">${money(result.remainingBudgetVnd)}</b></p></div>
         <div class="budget-meter"><div><span>Đã dùng ngân sách</span><b>${budget > 0 ? num(100 * result.totalCostVnd / budget) : "0"}%</b></div>
         <meter min="0" max="${Math.max(1, budget)}" value="${result.totalCostVnd}" aria-label="Ngân sách đã dùng">${money(result.totalCostVnd)}</meter></div>
-        ${definitions([["Ngân sách", money(budget)], ["Tổng chi", money(result.totalCostVnd)], ["Tổng lợi ích ước tính", `${num(result.totalBenefitVehicleS)} giây-xe`]])}
+        ${definitions([["Ngân sách", money(budget)], ["Tổng chi", money(result.totalCostVnd)], ["Tổng lợi ích ước tính", `${num(result.totalBenefitVehicleS)} giây-xe`],
+          ["Đối chiếu độc lập", crossCheckText(result.crossCheck)]])}
         ${table(["Nút / gói", "Giá gói", "Trong phương án"], payload.input.candidates.map(row => [`${show(row.nodeId)} / ${show(row.packageId)}`,
           money(row.cost.amountVnd), result.selectedNodeIds.includes(row.nodeId) ? pill("Chọn", "ok") : pill("Không chọn")]))}`;
     }
