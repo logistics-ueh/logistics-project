@@ -410,8 +410,9 @@ function advise(payload, chooseAdvice) {
     return runFallback(payload, [error], [attempt("normal", choice, false, error.message)], basis);
   }
   const { phase, clearance } = choice;
+  const vn = value => String(value).replace(".", ",");
   const duration = clearance
-    ? `Làn đông nhất có ${clearance.laneQueue} xe: ${clearance.leadS} giây ${choice.hold ? "đã xanh" : "khởi động"} + ${clearance.laneQueue} × ${clearance.headwayS} giây = ${clearance.neededS} giây, được`
+    ? `Làn đông nhất có ${clearance.laneQueue} xe: ${vn(clearance.leadS)} giây ${choice.hold ? "đã xanh" : "khởi động"} + ${clearance.laneQueue} × ${vn(clearance.headwayS)} giây = ${clearance.neededS} giây, được`
     : `Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây được`;
   const rationale = `${phase.id} đứng đầu trong các pha hợp lệ với ${scores[phase.id]} xe hàng chờ. ${duration} giới hạn trong [${phase.minGreenS}, ${phase.maxGreenS}] giây. Khi bằng điểm, ưu tiên giữ pha hiện tại nếu còn hợp lệ.`;
   return {

@@ -4,8 +4,8 @@
   "role": "E1",
   "provenance": {
     "kind": "assumed",
-    "reference": "Ca mẫu giả định, thời lượng xanh tính theo hàng chờ, nhóm tự đặt",
-    "version": "1"
+    "reference": "Ca mẫu giả định; số giây mỗi xe đo trong SUMO, không phải đo ngoài đường",
+    "version": "2"
   },
   "input": {
     "requestId": "O4",
@@ -14,8 +14,8 @@
       "nodeId": "C",
       "source": {
         "kind": "assumed",
-        "reference": "Hồ sơ giả định HS4 tại nút C; 2 giây mỗi xe và 2 giây khởi động là giả định demo",
-        "version": "1",
+        "reference": "Hồ sơ giả định HS4 tại nút C; 1,74 giây mỗi xe và 1,07 giây khởi động đo trong SUMO",
+        "version": "2",
         "recordedAt": "2026-12-03T08:01:00+07:00"
       },
       "freshnessLimitS": 30,
@@ -87,14 +87,14 @@
       ],
       "greenRule": {
         "type": "queue_clearance",
-        "headwayS": 2,
-        "startupS": 2
+        "headwayS": 1.74,
+        "startupS": 1.07
       }
     },
     "observation": {
       "id": "QS4",
       "profileId": "HS4",
-      "profileVersion": "1",
+      "profileVersion": "2",
       "nodeId": "C",
       "phaseReportId": "AP4",
       "measuredAt": "2026-12-03T08:05:00+07:00",
@@ -102,7 +102,7 @@
       "source": {
         "kind": "assumed",
         "reference": "Phiếu đếm mẫu QS4",
-        "version": "1",
+        "version": "2",
         "recordedAt": "2026-12-03T08:05:00+07:00"
       },
       "measurements": [
@@ -143,7 +143,7 @@
     "phaseReport": {
       "id": "AP4",
       "profileId": "HS4",
-      "profileVersion": "1",
+      "profileVersion": "2",
       "nodeId": "C",
       "phaseId": "P1",
       "state": "green",
@@ -152,7 +152,7 @@
       "source": {
         "kind": "assumed",
         "reference": "Bản tin pha mẫu AP4",
-        "version": "1",
+        "version": "2",
         "recordedAt": "2026-12-03T08:05:00+07:00"
       }
     }

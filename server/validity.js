@@ -1,3 +1,4 @@
+import { seedCountOf } from "../src/flows/e2.js";
 import { canonicalJson } from "./eupor.js";
 
 const same = (left, right) => canonicalJson(left ?? null) === canonicalJson(right ?? null);
@@ -5,6 +6,8 @@ const runEvidence = run => run && { id: run.id, version: run.source?.version, co
 const runRef = run => `${run.id} phiên bản ${run.source?.version ?? "?"}`;
 const money = amount => `${amount.toLocaleString("vi-VN")} VND`;
 const milli = run => Math.round(run.metrics.totalTimeLossVehicleS * 1000);
+const groupEvidence = groups => (groups ?? []).map(({ nodeIds, trial }) => ({ nodeIds: [...nodeIds].sort(), run: runEvidence(trial) }))
+  .sort((left, right) => left.nodeIds.join() < right.nodeIds.join() ? -1 : 1);
 const requestedNodes = input => [...(input.requestedNodeIds ?? input.candidateSet.nodeIds)].sort();
 const constraints = input => input.candidates
   .map(({ nodeId, required, excluded }) => ({ nodeId, required, excluded }))
@@ -30,12 +33,13 @@ async function compareVersions(database, input, changes, missing) {
 
 async function compareEvidence(database, input, changes, missing) {
   const scope = [input.contextId, input.candidateSetId];
-  const baseline = (await database.query(
-    `SELECT p.payload->'input'->'baseline' AS run
+  const latest = (await database.query(
+    `SELECT p.payload->'input'->'baseline' AS run, p.payload->'input'->'groupTrials' AS groups
      FROM eupor_request_payloads p JOIN yeu_cau q ON q.ma_yc=p.ma_yc
      WHERE q.vai_tro='E2' AND p.payload->'input'->>'contextId'=$1 AND p.payload->'input'->>'candidateSetId'=$2
        AND p.response->>'status'='ok'
-     ORDER BY q.luc_nhan DESC LIMIT 1`, scope)).rows[0]?.run;
+     ORDER BY q.luc_nhan DESC LIMIT 1`, scope)).rows[0];
+  const baseline = latest?.run;
   const trials = new Map((await database.query(
     `SELECT DISTINCT ON (c->>'nodeId') c->>'nodeId' AS node, c->>'packageId' AS package, c->'trial' AS run
      FROM eupor_request_payloads p JOIN yeu_cau q ON q.ma_yc=p.ma_yc,
@@ -53,6 +57,8 @@ async function compareEvidence(database, input, changes, missing) {
   }
   if (!same(runEvidence(input.baseline), runEvidence(baseline))) changes.push({ component: "evidence",
     label: "Lần chạy mốc", saved: runRef(input.baseline), current: runRef(baseline) });
+  if (!same(groupEvidence(input.groupTrials), groupEvidence(latest.groups))) changes.push({ component: "evidence",
+    label: "Lần chạy cả nhóm", saved: `${input.groupTrials?.length ?? 0} nhóm`, current: `${latest.groups?.length ?? 0} nhóm, nội dung khác` });
   for (const { nodeId, packageId, trial } of input.candidates) {
     const current = trials.get(nodeId);
     if (!current) {
@@ -61,8 +67,8 @@ async function compareEvidence(database, input, changes, missing) {
     }
     if (packageId !== current.package || !same(runEvidence(trial), runEvidence(current.run))) changes.push({ component: "evidence",
       label: `Lần chạy thử nút ${nodeId}`, saved: `${runRef(trial)}, gói ${packageId}`, current: `${runRef(current.run)}, gói ${current.package}` });
-    const before = milli(input.baseline) - milli(trial);
-    const now = milli(baseline) - milli(current.run);
+    const before = Math.round((milli(input.baseline) - milli(trial)) / seedCountOf(input.baseline));
+    const now = Math.round((milli(baseline) - milli(current.run)) / seedCountOf(baseline));
     if (before !== now) changes.push({ component: "benefit", label: `Lợi ích nút ${nodeId}`,
       saved: `${before / 1000} giây-xe`, current: `${now / 1000} giây-xe` });
   }

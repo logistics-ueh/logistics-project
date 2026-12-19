@@ -2,12 +2,13 @@ import { byId, invalid, isCount, isNonnegative, isRecord, isText, issue, respons
 
 const BASELINE = "/input/baseline";
 const CANDIDATES = "/input/candidates";
+const GROUPS = "/input/groupTrials";
 const MAX_PLAN_CANDIDATES = 16;
 const MAX_CROSS_CHECK_CANDIDATES = 3;
 const MILLI_PER_VEHICLE_SECOND = 1000;
 const CONDITION_TEXT = {
   networkId: "mạng", baseConfigId: "cấu hình nền", demandId: "nhu cầu",
-  observationVersion: "phiên bản quan sát", vehicleScope: "tập xe", seed: "seed",
+  observationVersion: "phiên bản quan sát", vehicleScope: "tập xe", seed: "seed", seedCount: "số seed",
   startS: "mốc bắt đầu", endS: "mốc kết thúc", metricDefinition: "định nghĩa chỉ số",
 };
 const VEHICLE_COUNTS = ["expected", "departed", "arrived", "active", "notEntered", "teleported", "removed"];
@@ -69,7 +70,8 @@ function validateConditions(conditions, path, errors) {
   }
   for (const [key, label] of Object.entries(CONDITION_TEXT)) {
     const value = conditions[key];
-    const valid = key === "seed" ? Number.isSafeInteger(value) && Math.abs(value) <= 2 ** 31 - 1
+    if (key === "seedCount" && value === undefined) continue;
+    const valid = key === "seedCount" ? isCount(value) && value > 0 : key === "seed" ? Number.isSafeInteger(value) && Math.abs(value) <= 2 ** 31 - 1
       : key === "startS" || key === "endS" ? isNonnegative(value) : isText(value);
     if (!valid) errors.push(invalid(`${path}/${key}`, `Thiếu hoặc sai ${label}.`));
   }
@@ -118,6 +120,9 @@ function validateRun(run, path, input, errors) {
   }
   validateConditions(run.conditions, `${path}/conditions`, errors);
   validateMetrics(run.metrics, `${path}/metrics`, errors);
+  if (run.benefitCi95VehicleS !== undefined && !isNonnegative(run.benefitCi95VehicleS)) {
+    errors.push(invalid(`${path}/benefitCi95VehicleS`, "Khoảng tin cậy của lợi ích phải là số không âm."));
+  }
 }
 
 function compareRuns(baseline, trial, path, errors) {
@@ -230,6 +235,7 @@ export function validateE2(payload, stage = "benefit") {
     }
     if (baselineValid) compareRuns(baseline, trial, `${path}/trial`, errors);
   }
+  validateGroupTrials(input, baselineValid, runIds, errors);
   if (scope) {
     const missing = [...scope.requested].filter(nodeId => !nodes.has(nodeId));
     if (missing.length) errors.push(issue("CANDIDATE_COVERAGE", CANDIDATES,
@@ -249,11 +255,17 @@ function inputBasis(input, includeCosts) {
       records.push({ id: candidate.packageId, source: candidate.cost.source });
     }
   }
+  if (includeCosts) for (const group of Array.isArray(input?.groupTrials) ? input.groupTrials : []) records.push(group?.trial);
   return records.filter(isRecord);
 }
 
+// An evidence file may total several seeds. Benefits are then the average of one run.
+export const seedCountOf = run => run?.conditions?.seedCount ?? 1;
+const groupKey = nodeIds => JSON.stringify([...nodeIds].sort(byId));
+
 export function calculateBenefits(input) {
   const { baseline } = input;
+  const average = milli => Math.round(milli / seedCountOf(baseline));
   const baselineMilli = toMilliVehicleSeconds(baseline.metrics.totalTimeLossVehicleS);
   return input.candidates.map(({ nodeId, packageId, trial }) => {
     const baselineFreight = baseline.metrics.freight;
@@ -261,14 +273,80 @@ export function calculateBenefits(input) {
     const freightAvailable = freightMetricsComplete(baselineFreight) && freightMetricsComplete(trialFreight);
     return {
       nodeId, packageId, baselineRunId: baseline.id, trialRunId: trial.id,
-      benefitMilli: baselineMilli - toMilliVehicleSeconds(trial.metrics.totalTimeLossVehicleS),
+      benefitMilli: average(baselineMilli - toMilliVehicleSeconds(trial.metrics.totalTimeLossVehicleS)),
+      ci95VehicleS: trial.benefitCi95VehicleS ?? null,
       freightBenefitMilli: freightAvailable
-        ? toMilliVehicleSeconds(baselineFreight.totalTimeLossVehicleS) - toMilliVehicleSeconds(trialFreight.totalTimeLossVehicleS)
+        ? average(toMilliVehicleSeconds(baselineFreight.totalTimeLossVehicleS) - toMilliVehicleSeconds(trialFreight.totalTimeLossVehicleS))
         : null,
-      freightVehicleCount: freightAvailable ? trialFreight.expected : null,
+      freightVehicleCount: freightAvailable ? Math.round(trialFreight.expected / seedCountOf(baseline)) : null,
       freightStatus: freightAvailable ? "available" : baselineFreight || trialFreight ? "incomplete" : "not_reported",
     };
   }).sort((left, right) => byId(left.nodeId, right.nodeId));
+}
+
+// Runs where several nodes are upgraded together. Null means the file has none, so single benefits are added.
+export function groupBenefits(input) {
+  if (!Array.isArray(input.groupTrials)) return null;
+  const base = toMilliVehicleSeconds(input.baseline.metrics.totalTimeLossVehicleS);
+  return new Map(input.groupTrials.map(({ nodeIds, trial }) => [groupKey(nodeIds), {
+    milli: Math.round((base - toMilliVehicleSeconds(trial.metrics.totalTimeLossVehicleS)) / seedCountOf(input.baseline)),
+    ci95VehicleS: trial.benefitCi95VehicleS ?? null,
+  }]));
+}
+
+const sumOf = (byNode, nodeIds) => nodeIds.reduce((total, nodeId) => total + byNode.get(nodeId), 0);
+const milliByNode = benefits => new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
+
+function benefitOfSet(byNode, groups, nodeIds) {
+  return groups && nodeIds.length > 1 ? groups.get(groupKey(nodeIds))?.milli : sumOf(byNode, nodeIds);
+}
+
+// Every affordable set needs its own run. A missing one must not silently lose against the others.
+function missingGroups(input, groups) {
+  const candidates = input.candidates.filter(candidate => !candidate.excluded).sort((left, right) => byId(left.nodeId, right.nodeId));
+  const missing = [];
+  function visit(index, cost, nodeIds) {
+    if (missing.length === 5) return;
+    if (index === candidates.length) {
+      if (nodeIds.length > 1 && !groups.has(groupKey(nodeIds))) missing.push(nodeIds.join(" + "));
+      return;
+    }
+    const candidate = candidates[index];
+    if (!candidate.required) visit(index + 1, cost, nodeIds);
+    if (candidate.cost.amountVnd <= input.budget.amountVnd - cost) visit(index + 1, cost + candidate.cost.amountVnd, [...nodeIds, candidate.nodeId]);
+  }
+  visit(0, 0, []);
+  return missing;
+}
+
+function validateGroupTrials(input, baselineValid, runIds, errors) {
+  if (input.groupTrials === undefined) return;
+  if (!Array.isArray(input.groupTrials)) {
+    errors.push(invalid(GROUPS, "Lần chạy cả nhóm phải là một danh sách."));
+    return;
+  }
+  const packages = new Map(input.candidates.filter(isRecord).map(candidate => [candidate.nodeId, candidate.packageId]));
+  const seen = new Set();
+  for (const [index, group] of input.groupTrials.entries()) {
+    const path = `${GROUPS}/${index}`;
+    if (!isRecord(group) || !uniqueNodeIds(group.nodeIds) || group.nodeIds.length < 2 || !group.nodeIds.every(id => packages.has(id))) {
+      errors.push(invalid(`${path}/nodeIds`, "Mỗi nhóm cần ít nhất hai nút khác nhau, đều có trong danh sách ứng viên."));
+      continue;
+    }
+    if (seen.has(groupKey(group.nodeIds))) errors.push(invalid(`${path}/nodeIds`, `Nhóm ${group.nodeIds.join(" + ")} xuất hiện nhiều lần.`));
+    seen.add(groupKey(group.nodeIds));
+    const start = errors.length;
+    validateRun(group.trial, `${path}/trial`, input, errors);
+    if (errors.length !== start) continue;
+    if (runIds.has(group.trial.id)) errors.push(invalid(`${path}/trial/id`, "Mã lần chạy cả nhóm trùng với một lần chạy khác."));
+    runIds.add(group.trial.id);
+    const { upgrades } = group.trial;
+    const matches = Array.isArray(upgrades) && upgrades.length === group.nodeIds.length
+      && group.nodeIds.every(id => upgrades.some(row => row?.nodeId === id && row.packageId === packages.get(id)));
+    if (!matches) errors.push(issue("CONDITION_MISMATCH", `${path}/trial/upgrades`, "Lần chạy cả nhóm không đúng các nút hoặc gói đang xét.",
+      `Dùng lần chạy nâng cấp đúng ${group.nodeIds.map(id => `${id} với gói ${packages.get(id)}`).join(", ")}.`));
+    if (baselineValid) compareRuns(input.baseline, group.trial, `${path}/trial`, errors);
+  }
 }
 
 function displayBenefits(benefits) {
@@ -323,36 +401,36 @@ function isBetterPlan(plan, best) {
     && (plan.cost < best.cost || (plan.cost === best.cost && compareIds(plan.ids, best.ids) < 0)));
 }
 
-export function choosePlan(input, benefits) {
-  const byNode = new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
+export function choosePlan(input, benefits, groups = null) {
+  const byNode = milliByNode(benefits);
   const candidates = input.candidates.filter(candidate => !candidate.excluded)
     .sort((left, right) => byId(left.nodeId, right.nodeId));
   const budget = input.budget.amountVnd;
   const selected = [];
   let best = null;
-  function visit(index, cost, benefit) {
+  function visit(index, cost) {
     if (index === candidates.length) {
-      const plan = { ids: [...selected], cost, benefit };
+      const plan = { ids: [...selected], cost, benefit: benefitOfSet(byNode, groups, selected) };
       if (isBetterPlan(plan, best)) best = plan;
       return;
     }
     const candidate = candidates[index];
-    if (!candidate.required) visit(index + 1, cost, benefit);
+    if (!candidate.required) visit(index + 1, cost);
     if (candidate.cost.amountVnd <= budget - cost) {
       selected.push(candidate.nodeId);
-      visit(index + 1, cost + candidate.cost.amountVnd, benefit + byNode.get(candidate.nodeId));
+      visit(index + 1, cost + candidate.cost.amountVnd);
       selected.pop();
     }
   }
-  visit(0, 0, 0);
+  visit(0, 0);
   return best;
 }
 
 // FR-W5-40: second method for small sets. It shares only the tie-break rule with choosePlan.
-export function crossCheckPlan(input, benefits, plan) {
+export function crossCheckPlan(input, benefits, plan, groups = null) {
   const candidateCount = input.candidates.length;
   if (candidateCount > MAX_CROSS_CHECK_CANDIDATES) return { status: "not_applicable", candidateCount };
-  const byNode = new Map(benefits.map(benefit => [benefit.nodeId, benefit.benefitMilli]));
+  const byNode = milliByNode(benefits);
   const subsetsExamined = 2 ** candidateCount;
   let feasibleSubsets = 0;
   let best = null;
@@ -364,7 +442,7 @@ export function crossCheckPlan(input, benefits, plan) {
     if (cost > input.budget.amountVnd) continue;
     feasibleSubsets += 1;
     const option = { ids: chosen.map(candidate => candidate.nodeId).sort(byId), cost,
-      benefit: chosen.reduce((total, candidate) => total + byNode.get(candidate.nodeId), 0) };
+      benefit: benefitOfSet(byNode, groups, chosen.map(candidate => candidate.nodeId)) };
     if (isBetterPlan(option, best)) best = option;
   }
   const matched = plan === null || best === null ? plan === best
@@ -379,12 +457,11 @@ export function crossCheckText(crossCheck) {
 }
 
 // FR-W5-39: recompute cost, benefit and constraints from the input instead of trusting the search.
-export function recheckPlan(input, benefits, plan) {
+export function recheckPlan(input, benefits, plan, groups = null) {
   const selected = new Set(plan.ids);
   const chosen = input.candidates.filter(candidate => selected.has(candidate.nodeId));
   const totalCostVnd = chosen.reduce((total, candidate) => total + candidate.cost.amountVnd, 0);
-  const totalBenefitMilli = benefits.filter(row => selected.has(row.nodeId))
-    .reduce((total, row) => total + row.benefitMilli, 0);
+  const totalBenefitMilli = benefitOfSet(milliByNode(benefits), groups, [...selected]);
   const remainingBudgetVnd = input.budget.amountVnd - totalCostVnd;
   const passed = chosen.length === selected.size && remainingBudgetVnd >= 0 && totalCostVnd === plan.cost
     && totalBenefitMilli === plan.benefit && !input.candidates.some(candidate =>
@@ -421,6 +498,15 @@ function benefitOutput(payload) {
   }, basis);
 }
 
+// Shows what adding single benefits would have chosen, and what the runs say about that choice.
+function compareWithSum(input, benefits, groups, plan) {
+  const byNode = milliByNode(benefits);
+  const row = ({ ids, cost }) => ({ nodeIds: ids, costVnd: cost, sumVehicleS: sumOf(byNode, ids) / MILLI_PER_VEHICLE_SECOND,
+    runVehicleS: benefitOfSet(byNode, groups, ids) / MILLI_PER_VEHICLE_SECOND,
+    ci95VehicleS: ids.length > 1 ? groups.get(groupKey(ids)).ci95VehicleS : benefits.find(benefit => benefit.nodeId === ids[0])?.ci95VehicleS ?? null });
+  return { chosen: row(plan), bySum: row(choosePlan(input, benefits)) };
+}
+
 function planOutput(payload) {
   const errors = validateE2(payload, "plan");
   const input = payload?.input;
@@ -431,13 +517,18 @@ function planOutput(payload) {
   if (!Number.isSafeInteger(absoluteBenefitMilli)) {
     return response(payload, "E2", "plan", [invalid(CANDIDATES, "Tổng trị tuyệt đối lợi ích vượt miền số nguyên an toàn ở độ chính xác 0,001 giây-xe.")], null, basis);
   }
-  const plan = choosePlan(input, benefits);
-  const crossCheck = crossCheckPlan(input, benefits, plan);
+  const groups = groupBenefits(input);
+  const missing = groups ? missingGroups(input, groups) : [];
+  if (missing.length) return response(payload, "E2", "plan", [issue("GROUP_TRIAL_MISSING", GROUPS,
+    `Thiếu lần chạy cả nhóm của ${missing.join(", ")} nên chưa so công bằng được các phương án vừa ngân sách.`,
+    "Bổ sung lần chạy của các nhóm này, hoặc bỏ groupTrials để cộng lợi ích từng nút.")], null, basis);
+  const plan = choosePlan(input, benefits, groups);
+  const crossCheck = crossCheckPlan(input, benefits, plan, groups);
   if (crossCheck.status === "mismatched") return response(payload, "E2", "plan", [issue("PLAN_CHECK_FAILED", CANDIDATES,
     "Phương án không khớp khi đối chiếu bằng cách duyệt độc lập mọi tập con.", "Kiểm tra bộ giải trước khi sử dụng kết quả.")], null, basis);
   if (!plan) return { ...response(payload, "E2", "plan", [issue("NO_FEASIBLE_PLAN", "/input/budget/amountVnd",
     "Ngân sách không đủ cho các nút bắt buộc.", "Kiểm tra tổng giá nhóm bắt buộc hoặc điều chỉnh ngân sách.")], null, basis), crossCheck };
-  const { passed, totalCostVnd, totalBenefitMilli, remainingBudgetVnd } = recheckPlan(input, benefits, plan);
+  const { passed, totalCostVnd, totalBenefitMilli, remainingBudgetVnd } = recheckPlan(input, benefits, plan, groups);
   if (!passed) {
     return response(payload, "E2", "plan", [issue("PLAN_CHECK_FAILED", CANDIDATES,
       "Phương án sai khi đối chiếu lại danh sách, giá hoặc ràng buộc.", "Kiểm tra bộ giải trước khi sử dụng kết quả.")], null, basis);
@@ -448,6 +539,9 @@ function planOutput(payload) {
     benefits: displayBenefits(benefits), selectedNodeIds: plan.ids,
     totalCostVnd, remainingBudgetVnd, totalBenefitVehicleS: totalBenefitMilli / MILLI_PER_VEHICLE_SECOND,
     benefitUnit: "vehicle_second", interpretation: "estimated",
-    rationale: "Chọn danh mục khả thi có tổng lợi ích ước tính lớn nhất. Khi bằng lợi ích, ưu tiên chi phí thấp hơn rồi thứ tự mã nút. Tổng chỉ số là tổng lợi ích riêng trong cùng bối cảnh. Phép cộng giả định các nút không tương tác với nhau và chưa mô hình hóa tác động kết hợp.",
+    ...(groups && { groupComparison: compareWithSum(input, benefits, groups, plan) }),
+    rationale: `Chọn danh mục khả thi có tổng lợi ích ước tính lớn nhất. Khi bằng lợi ích, ưu tiên chi phí thấp hơn rồi thứ tự mã nút. ${groups
+      ? "Lợi ích của nhóm từ hai nút lấy từ lần chạy nâng cấp cả nhóm, nên đã gồm tác động qua lại giữa các nút trong mô phỏng."
+      : "Tổng chỉ số là tổng lợi ích riêng trong cùng bối cảnh. Phép cộng giả định các nút không tương tác với nhau và chưa mô hình hóa tác động kết hợp."}`,
   }, basis);
 }

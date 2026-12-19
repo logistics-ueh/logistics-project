@@ -8,6 +8,8 @@ const load = async name => JSON.parse(await readFile(new URL(`../data/${name}.js
 const fallbackCase = await load("e1-du-phong");
 const candidateCase = await load("e1-ung-vien");
 const queueCase = await load("e1-theo-hang-cho");
+// Round numbers keep the expected seconds easy to check by hand.
+Object.assign(queueCase.input.profile.greenRule, { headwayS: 2, startupS: 2 });
 
 function runWith(source, change) {
   const payload = structuredClone(source);

@@ -97,7 +97,7 @@ try {
   const e1 = await login("E1");
   const e2 = await login("E2");
   const normal = await load("e1-hop-le");
-  const four = await load("e2-nhieu-nut");
+  const four = await load("../test/fixtures/e2-cong-tung-nut");
   await measure("01", "Kiểm tra hồ sơ E1", e1, "/api/e1/profile/check", normal);
   for (const count of [1, 4, 16]) await measure("01", `Kiểm tra đối chứng E2, ${count} nút`, e2, "/api/e2/compare/check", withNodes(four, count));
   const badBudget = withNodes(four, 16);

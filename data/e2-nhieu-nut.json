@@ -3,13 +3,13 @@
   "caseId": "e2-nhieu-nut",
   "role": "E2",
   "provenance": {
-    "kind": "assumed",
-    "reference": "Bộ 4 nút giả định có nhóm xe hàng, nhóm tự đặt",
+    "kind": "simulated",
+    "reference": "SUMO 1.29.0, 20 seed; mạng đường, lượng xe và giá gói là giả định",
     "version": "1"
   },
   "input": {
-    "requestId": "I3",
-    "contextId": "BC3",
+    "requestId": "I4",
+    "contextId": "BC4",
     "candidateSetId": "UT3",
     "candidateSet": {
       "id": "UT3",
@@ -31,49 +31,50 @@
       "amountVnd": 200000000,
       "source": {
         "kind": "assumed",
-        "reference": "Khai báo ngân sách giả định I3",
+        "reference": "Khai báo ngân sách giả định I4",
         "version": "1",
-        "recordedAt": "2026-12-03T08:25:00+07:00"
+        "recordedAt": "2026-12-20T09:00:00+07:00"
       }
     },
     "baseline": {
-      "id": "MOC3",
-      "contextId": "BC3",
+      "id": "MOC4",
+      "contextId": "BC4",
       "candidateSetId": "UT3",
       "upgradedNodeId": null,
       "packageId": null,
       "source": {
-        "kind": "assumed",
-        "reference": "Hồ sơ giả định MOC3, có nhóm xe hàng",
+        "kind": "simulated",
+        "reference": "SUMO 1.29.0, mạng giả định 6 nút, đèn cố định 25/25 giây",
         "version": "1",
-        "recordedAt": "2026-12-03T08:15:00+07:00"
+        "recordedAt": "2026-12-20T09:00:00+07:00"
       },
       "conditions": {
-        "networkId": "bm3",
-        "baseConfigId": "bcf3",
-        "demandId": "bnc3",
-        "observationVersion": "QS3",
+        "networkId": "bm4",
+        "baseConfigId": "bcf4",
+        "demandId": "bnc4",
+        "observationVersion": "QS-SUMO-1",
         "vehicleScope": "all_expected_vehicles",
         "seed": 43,
+        "seedCount": 20,
         "startS": 0,
         "endS": 900,
         "metricDefinition": "network_sum_timeLoss"
       },
       "metrics": {
-        "totalTimeLossVehicleS": 1200,
-        "expected": 100,
-        "departed": 100,
-        "arrived": 100,
+        "totalTimeLossVehicleS": 972787.56,
+        "expected": 16232,
+        "departed": 16232,
+        "arrived": 16232,
         "active": 0,
         "notEntered": 0,
         "teleported": 0,
         "removed": 0,
         "hasError": false,
         "freight": {
-          "totalTimeLossVehicleS": 400,
-          "expected": 30,
-          "departed": 30,
-          "arrived": 30,
+          "totalTimeLossVehicleS": 203010.95,
+          "expected": 3210,
+          "departed": 3210,
+          "arrived": 3210,
           "active": 0,
           "notEntered": 0,
           "teleported": 0,
@@ -85,254 +86,998 @@
     "candidates": [
       {
         "nodeId": "A",
-        "packageId": "G-A",
+        "packageId": "G4-A",
         "required": false,
         "excluded": false,
         "cost": {
           "nodeId": "A",
-          "packageId": "G-A",
+          "packageId": "G4-A",
           "amountVnd": 80000000,
           "source": {
             "kind": "assumed",
-            "reference": "Báo giá giả định G-A",
+            "reference": "Báo giá giả định G4-A, đổi sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:25:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           }
         },
         "trial": {
-          "id": "THU3-A",
-          "contextId": "BC3",
+          "id": "THU4-A",
+          "contextId": "BC4",
           "candidateSetId": "UT3",
           "upgradedNodeId": "A",
-          "packageId": "G-A",
+          "packageId": "G4-A",
           "source": {
-            "kind": "assumed",
-            "reference": "Hồ sơ giả định THU3-A, có nhóm xe hàng",
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:15:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           },
           "conditions": {
-            "networkId": "bm3",
-            "baseConfigId": "bcf3",
-            "demandId": "bnc3",
-            "observationVersion": "QS3",
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
             "vehicleScope": "all_expected_vehicles",
             "seed": 43,
+            "seedCount": 20,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"
           },
           "metrics": {
-            "totalTimeLossVehicleS": 1170,
-            "expected": 100,
-            "departed": 100,
-            "arrived": 100,
+            "totalTimeLossVehicleS": 866964.63,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
             "active": 0,
             "notEntered": 0,
             "teleported": 0,
             "removed": 0,
             "hasError": false,
             "freight": {
-              "totalTimeLossVehicleS": 392,
-              "expected": 30,
-              "departed": 30,
-              "arrived": 30,
+              "totalTimeLossVehicleS": 181770.29,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
               "active": 0,
               "notEntered": 0,
               "teleported": 0,
               "removed": 0,
               "hasError": false
             }
-          }
+          },
+          "benefitCi95VehicleS": 700.2
         }
       },
       {
         "nodeId": "B",
-        "packageId": "G-B",
+        "packageId": "G4-B",
         "required": false,
         "excluded": false,
         "cost": {
           "nodeId": "B",
-          "packageId": "G-B",
+          "packageId": "G4-B",
           "amountVnd": 60000000,
           "source": {
             "kind": "assumed",
-            "reference": "Báo giá giả định G-B",
+            "reference": "Báo giá giả định G4-B, đổi sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:25:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           }
         },
         "trial": {
-          "id": "THU3-B",
-          "contextId": "BC3",
+          "id": "THU4-B",
+          "contextId": "BC4",
           "candidateSetId": "UT3",
           "upgradedNodeId": "B",
-          "packageId": "G-B",
+          "packageId": "G4-B",
           "source": {
-            "kind": "assumed",
-            "reference": "Hồ sơ giả định THU3-B, có nhóm xe hàng",
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp B sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:15:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           },
           "conditions": {
-            "networkId": "bm3",
-            "baseConfigId": "bcf3",
-            "demandId": "bnc3",
-            "observationVersion": "QS3",
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
             "vehicleScope": "all_expected_vehicles",
             "seed": 43,
+            "seedCount": 20,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"
           },
           "metrics": {
-            "totalTimeLossVehicleS": 1178,
-            "expected": 100,
-            "departed": 100,
-            "arrived": 100,
+            "totalTimeLossVehicleS": 867878.94,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
             "active": 0,
             "notEntered": 0,
             "teleported": 0,
             "removed": 0,
             "hasError": false,
             "freight": {
-              "totalTimeLossVehicleS": 388,
-              "expected": 30,
-              "departed": 30,
-              "arrived": 30,
+              "totalTimeLossVehicleS": 180733.74,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
               "active": 0,
               "notEntered": 0,
               "teleported": 0,
               "removed": 0,
               "hasError": false
             }
-          }
+          },
+          "benefitCi95VehicleS": 1666.0
         }
       },
       {
         "nodeId": "C",
-        "packageId": "G-C",
+        "packageId": "G4-C",
         "required": false,
         "excluded": false,
         "cost": {
           "nodeId": "C",
-          "packageId": "G-C",
+          "packageId": "G4-C",
           "amountVnd": 130000000,
           "source": {
             "kind": "assumed",
-            "reference": "Báo giá giả định G-C",
+            "reference": "Báo giá giả định G4-C, đổi sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:25:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           }
         },
         "trial": {
-          "id": "THU3-C",
-          "contextId": "BC3",
+          "id": "THU4-C",
+          "contextId": "BC4",
           "candidateSetId": "UT3",
           "upgradedNodeId": "C",
-          "packageId": "G-C",
+          "packageId": "G4-C",
           "source": {
-            "kind": "assumed",
-            "reference": "Hồ sơ giả định THU3-C, có nhóm xe hàng",
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp C sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:15:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           },
           "conditions": {
-            "networkId": "bm3",
-            "baseConfigId": "bcf3",
-            "demandId": "bnc3",
-            "observationVersion": "QS3",
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
             "vehicleScope": "all_expected_vehicles",
             "seed": 43,
+            "seedCount": 20,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"
           },
           "metrics": {
-            "totalTimeLossVehicleS": 1155,
-            "expected": 100,
-            "departed": 100,
-            "arrived": 100,
+            "totalTimeLossVehicleS": 878853.57,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
             "active": 0,
             "notEntered": 0,
             "teleported": 0,
             "removed": 0,
             "hasError": false,
             "freight": {
-              "totalTimeLossVehicleS": 380,
-              "expected": 30,
-              "departed": 30,
-              "arrived": 30,
+              "totalTimeLossVehicleS": 183958.2,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
               "active": 0,
               "notEntered": 0,
               "teleported": 0,
               "removed": 0,
               "hasError": false
             }
-          }
+          },
+          "benefitCi95VehicleS": 579.8
         }
       },
       {
         "nodeId": "D",
-        "packageId": "G-D",
+        "packageId": "G4-D",
         "required": false,
         "excluded": false,
         "cost": {
           "nodeId": "D",
-          "packageId": "G-D",
+          "packageId": "G4-D",
           "amountVnd": 40000000,
           "source": {
             "kind": "assumed",
-            "reference": "Báo giá giả định G-D",
+            "reference": "Báo giá giả định G4-D, đổi sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:25:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           }
         },
         "trial": {
-          "id": "THU3-D",
-          "contextId": "BC3",
+          "id": "THU4-D",
+          "contextId": "BC4",
           "candidateSetId": "UT3",
           "upgradedNodeId": "D",
-          "packageId": "G-D",
+          "packageId": "G4-D",
           "source": {
-            "kind": "assumed",
-            "reference": "Hồ sơ giả định THU3-D, có nhóm xe hàng",
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp D sang đèn theo hàng chờ",
             "version": "1",
-            "recordedAt": "2026-12-03T08:15:00+07:00"
+            "recordedAt": "2026-12-20T09:00:00+07:00"
           },
           "conditions": {
-            "networkId": "bm3",
-            "baseConfigId": "bcf3",
-            "demandId": "bnc3",
-            "observationVersion": "QS3",
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
             "vehicleScope": "all_expected_vehicles",
             "seed": 43,
+            "seedCount": 20,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"
           },
           "metrics": {
-            "totalTimeLossVehicleS": 1205,
-            "expected": 100,
-            "departed": 100,
-            "arrived": 100,
+            "totalTimeLossVehicleS": 861773.07,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
             "active": 0,
             "notEntered": 0,
             "teleported": 0,
             "removed": 0,
             "hasError": false,
             "freight": {
-              "totalTimeLossVehicleS": 402,
-              "expected": 30,
-              "departed": 30,
-              "arrived": 30,
+              "totalTimeLossVehicleS": 180738.65,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
               "active": 0,
               "notEntered": 0,
               "teleported": 0,
               "removed": 0,
               "hasError": false
             }
-          }
+          },
+          "benefitCi95VehicleS": 861.6
+        }
+      }
+    ],
+    "groupTrials": [
+      {
+        "nodeIds": [
+          "A",
+          "B"
+        ],
+        "trial": {
+          "id": "THU4-AB",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + B sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 844798.32,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 177412.07,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 2014.9,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "A",
+          "C"
+        ],
+        "trial": {
+          "id": "THU4-AC",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + C sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 813894.17,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 171251.21,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 736.9,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "A",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-AD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 756507.82,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 159289.26,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1095.9,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "B",
+          "C"
+        ],
+        "trial": {
+          "id": "THU4-BC",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp B + C sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 779008.9,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 162781.69,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1658.2,
+          "upgrades": [
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            },
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "B",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-BD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp B + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 805839.35,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 169518.46,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1945.2,
+          "upgrades": [
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "C",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-CD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp C + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 811547.3,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 170908.09,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1013.1,
+          "upgrades": [
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "A",
+          "B",
+          "C"
+        ],
+        "trial": {
+          "id": "THU4-ABC",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + B + C sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 780214.18,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 163949.9,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1759.0,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            },
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "A",
+          "B",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-ABD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + B + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 767098.66,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 161839.19,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1722.1,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "A",
+          "C",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-ACD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + C + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 739742.22,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 156736.11,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1209.8,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "B",
+          "C",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-BCD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp B + C + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 747517.05,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 158281.75,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1514.7,
+          "upgrades": [
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            },
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
+        }
+      },
+      {
+        "nodeIds": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "trial": {
+          "id": "THU4-ABCD",
+          "contextId": "BC4",
+          "candidateSetId": "UT3",
+          "upgradedNodeId": null,
+          "packageId": null,
+          "source": {
+            "kind": "simulated",
+            "reference": "SUMO 1.29.0, mạng giả định 6 nút, nâng cấp A + B + C + D sang đèn theo hàng chờ",
+            "version": "1",
+            "recordedAt": "2026-12-20T09:00:00+07:00"
+          },
+          "conditions": {
+            "networkId": "bm4",
+            "baseConfigId": "bcf4",
+            "demandId": "bnc4",
+            "observationVersion": "QS-SUMO-1",
+            "vehicleScope": "all_expected_vehicles",
+            "seed": 43,
+            "seedCount": 20,
+            "startS": 0,
+            "endS": 900,
+            "metricDefinition": "network_sum_timeLoss"
+          },
+          "metrics": {
+            "totalTimeLossVehicleS": 731600.23,
+            "expected": 16232,
+            "departed": 16232,
+            "arrived": 16232,
+            "active": 0,
+            "notEntered": 0,
+            "teleported": 0,
+            "removed": 0,
+            "hasError": false,
+            "freight": {
+              "totalTimeLossVehicleS": 155587.84,
+              "expected": 3210,
+              "departed": 3210,
+              "arrived": 3210,
+              "active": 0,
+              "notEntered": 0,
+              "teleported": 0,
+              "removed": 0,
+              "hasError": false
+            }
+          },
+          "benefitCi95VehicleS": 1620.4,
+          "upgrades": [
+            {
+              "nodeId": "A",
+              "packageId": "G4-A"
+            },
+            {
+              "nodeId": "B",
+              "packageId": "G4-B"
+            },
+            {
+              "nodeId": "C",
+              "packageId": "G4-C"
+            },
+            {
+              "nodeId": "D",
+              "packageId": "G4-D"
+            }
+          ]
         }
       }
     ]

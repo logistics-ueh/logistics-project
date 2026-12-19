@@ -470,11 +470,12 @@ async function savePlan(db, requestId, output, idConditions, benefitSet) {
   const blockedStatus = output.errors.some(error => error.code === "NO_FEASIBLE_PLAN") ? "infeasible" : "blocked";
   await db.query(
     `INSERT INTO phuong_an(ma_ban_pa,ma_ban_dk,ma_ban_li,ma_yc,ma_pa,phien_ban,phuong_phap,quy_tac_hoa,trang_thai,can_cu_toi_uu,tong_gia_vnd,du_vnd,tong_loi_ich_s,nhan_uoc_tinh,gia_dinh,n_yeu_cau,n_du,luc_lap)
-     VALUES($1,$2,$3,$4,$5,1,'enumeration','benefit-desc,cost-asc,id-asc',$6,$7,$8,$9,$10,'estimated','benefit sums are additive estimates',$11,$12,now())`,
+     VALUES($1,$2,$3,$4,$5,1,'enumeration','benefit-desc,cost-asc,id-asc',$6,$7,$8,$9,$10,'estimated',$13,$11,$12,now())`,
     [idPlan,idConditions,benefitSet,requestId,`plan:${requestId}`,output.result ? "optimal_for_demo_input" : blockedStatus,
       output.result?.rationale ?? output.errors[0]?.message ?? null,output.result?.totalCostVnd ?? null,
       output.result?.remainingBudgetVnd ?? null,output.result?.totalBenefitVehicleS ?? null,
-      output.result?.coverage.requestedCount ?? null,output.result?.coverage.evaluatedCount ?? null],
+      output.result?.coverage.requestedCount ?? null,output.result?.coverage.evaluatedCount ?? null,
+      output.result?.groupComparison ? "group benefits come from runs with every node of the group upgraded" : "benefit sums are additive estimates"],
   );
   if (!output.result) return idPlan;
   for (const nodeId of output.result.selectedNodeIds ?? []) {
@@ -510,7 +511,8 @@ async function saveReportAndEvent(db, requestId, role, payload, output, reportKi
 // NFR-W5-06: the first stored copy of an id and version stays. A different copy is saved beside it and reported.
 async function versionNotices(db, requestId, input) {
   const runs = [["Lần chạy mốc", input.baseline, "baseline"],
-    ...(Array.isArray(input.candidates) ? input.candidates : []).map(candidate => ["Lần chạy thử", candidate?.trial, "trial"])];
+    ...(Array.isArray(input.candidates) ? input.candidates : []).map(candidate => ["Lần chạy thử", candidate?.trial, "trial"]),
+    ...(Array.isArray(input.groupTrials) ? input.groupTrials : []).map(group => ["Lần chạy cả nhóm", group?.trial, "groupTrial"])];
   // A budget has no id of its own, so its source reference identifies it.
   const budget = isRecord(input.budget) ? { ...input.budget, id: input.budget.source?.reference } : null;
   const records = [["Quan sát", input.observation, "observation"], ["Bản tin pha", input.phaseReport, "phaseReport"],
@@ -518,8 +520,8 @@ async function versionNotices(db, requestId, input) {
   const notices = [];
   for (const [name, record, key] of records) {
     if (!isRecord(record) || !isText(record.id) || !isText(record.source?.version)) continue;
-    const list = key === "trial"
-      ? `jsonb_path_query(p.payload, '$.input.candidates[*].trial')` : `p.payload->'input'->'${key}'`;
+    const list = key === "trial" ? `jsonb_path_query(p.payload, '$.input.candidates[*].trial')`
+      : key === "groupTrial" ? `jsonb_path_query(p.payload, '$.input.groupTrials[*].trial')` : `p.payload->'input'->'${key}'`;
     const idPath = key === "budget" ? "item->'source'->>'reference'" : "item->>'id'";
     const first = (await db.query(
       `SELECT item FROM (SELECT p.ma_yc, p.payload, ${list} AS item FROM eupor_request_payloads p WHERE p.ma_yc<>$1) p

@@ -1,6 +1,6 @@
 import { runE1, validateE1Profile } from "../flows/e1.js";
 import { runCandidates } from "../flows/candidates.js";
-import { crossCheckText, evaluateE2, runE2, validateE2 } from "../flows/e2.js";
+import { crossCheckText, seedCountOf, evaluateE2, runE2, validateE2 } from "../flows/e2.js";
 import { icon } from "./icons.js";
 import { areas, currentAccount, apiRequest, authenticate, endSession, loadReportHistory, loginForm, restoreSession, roleSections, profileDialog, wireProfileTabs } from "./accounts.js";
 
@@ -18,7 +18,7 @@ const labels = {
   "e2-lech-seed": "Đối chứng lệch seed",
   "e1-so-dem": "H2 chỉ có số đếm xe", "e1-dong-ho-mo-phong": "Mốc giờ theo đồng hồ mô phỏng",
   "e1-theo-hang-cho": "Thời lượng theo số xe — 4 hướng",
-  "e2-nhieu-nut": "4 nút, có xe hàng — 200 triệu", "e2-thieu-doi-chung": "4 nút, nút D thiếu đối chứng",
+  "e2-nhieu-nut": "SUMO, 4 nút — 200 triệu", "e2-thieu-doi-chung": "4 nút, nút D thiếu đối chứng",
 };
 const kind = { assumed: "Dữ liệu giả định", simulated: "Dữ liệu mô phỏng", observed: "Dữ liệu quan sát" };
 // A workspace is the role, except for views that open a different kind of file.
@@ -32,6 +32,10 @@ const show = value => String(value ?? "—").replace(/[&<>"']/g, char =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const list = value => Array.isArray(value) ? value : [];
 const num = value => Number.isFinite(value) ? format.format(value) : "—";
+// Whole numbers are enough on screen for large totals. Reports and CSV keep every digit.
+const vehicleS = value => `${num(Math.abs(value) >= 100 ? Math.round(value) : value)} giây-xe`;
+const withCi = (value, ci) => `${vehicleS(value)}${Number.isFinite(ci) ? ` ± ${num(Math.round(ci))}` : ""}`;
+const seedText = run => { const { seed, seedCount = 1 } = run?.conditions ?? {}; return seedCount > 1 ? `${show(seed)} và ${num(seedCount - 1)} seed kế tiếp` : show(seed); };
 const money = value => Number.isFinite(value) ? `${num(value)} ₫` : "—";
 const txtList = values => list(values).map(show).join(", ") || "—";
 const locationRoute = () => location.hash.slice(1) || "/";
@@ -182,8 +186,8 @@ function comparePanel(data) {
   const candidates = list(data.candidates);
   return `<section class="panel"><h2>Cặp lần chạy</h2>
     <p>Bối cảnh ${show(data.contextId)} · Tập ${show(data.candidateSetId)}</p>
-    ${table(["Mã lần chạy", "Seed", "timeLoss toàn mạng"], [base, ...candidates.map(row => row?.trial)]
-      .map(run => [show(run?.id), show(run?.conditions?.seed), `${num(run?.metrics?.totalTimeLossVehicleS)} giây-xe`]))}
+    ${table(["Mã lần chạy", "Seed", base.conditions?.seedCount > 1 ? "timeLoss toàn mạng, trung bình một seed" : "timeLoss toàn mạng"], [base, ...candidates.map(row => row?.trial), ...list(data.groupTrials).map(row => row?.trial)]
+      .map(run => [show(run?.id), seedText(run), vehicleS(run?.metrics?.totalTimeLossVehicleS / seedCountOf(run))]))}
     <div class="actions">${button("compare-check", "Kiểm tra đối chứng", true)}${button("benefit", "Tính lợi ích")}${button("compare-detail", "Xem điều kiện", true)}${link("/e2/chon-nut", "Sang chọn nút")}</div>
   </section>`;
 }
@@ -214,7 +218,7 @@ function readinessHtml(rows) {
   return `<h3>Mức sẵn sàng của từng nút</h3><p>Đủ dữ liệu ${num(requested.filter(row => row.status === "ready").length)}/${num(requested.length)} nút được yêu cầu.</p>
     ${table(["Nút", "Trạng thái", "Lợi ích hoặc lý do thiếu"], rows.map(row => [show(row.nodeId),
       row.status === "ready" ? pill("Đủ dữ liệu", "ok") : row.status === "missing" ? pill("Còn thiếu", "bad") : pill("Không yêu cầu"),
-      row.status === "ready" ? `${num(row.benefitVehicleS)} giây-xe` : show(row.reason)]))}`;
+      row.status === "ready" ? vehicleS(row.benefitVehicleS) : show(row.reason)]))}`;
 }
 
 function queueSummaryHtml(rows) {
@@ -227,8 +231,29 @@ function traceHtml({ requestId, versionNotices }) {
     ${requestId ? `<p class="request-code">Mã yêu cầu: <code>${show(requestId)}</code></p>` : ""}`;
 }
 
+function groupHtml(comparison) {
+  if (!comparison) return "";
+  const { chosen, bySum } = comparison;
+  const same = chosen.nodeIds.join() === bySum.nodeIds.join();
+  const rows = same ? [chosen] : [chosen, bySum];
+  const cells = (name, value) => [name, ...rows.map(value)];
+  // Overlapping intervals mean the runs do not separate the two choices clearly.
+  const overlap = !same && Math.abs(chosen.runVehicleS - bySum.runVehicleS) < (chosen.ci95VehicleS ?? 0) + (bySum.ci95VehicleS ?? 0);
+  const saved = bySum.costVnd - chosen.costVnd;
+  const notes = [same ? "Hai cách cho cùng danh mục." : "Cộng từng nút bỏ qua tác động qua lại giữa các nút nên chọn danh mục khác.",
+    overlap ? `Hai khoảng ± còn chồng nhau, nên chưa thể nói lợi ích hai danh mục khác nhau rõ rệt${saved > 0 ? `; danh mục được chọn rẻ hơn ${money(saved)}` : ""}.` : "",
+    Number.isFinite(chosen.ci95VehicleS) ? "± là khoảng tin cậy 95% qua các seed." : ""];
+  return `<h3>So hai cách chọn</h3>
+    ${table(["", "Theo mô phỏng cả nhóm", ...(same ? [] : ["Nếu chỉ cộng từng nút"])], [
+      cells("Nút", row => row.nodeIds.map(show).join(" + ") || "Không chọn"),
+      cells("Tổng chi", row => money(row.costVnd)),
+      cells("Cộng từng nút", row => vehicleS(row.sumVehicleS)),
+      cells("Mô phỏng cả nhóm", row => withCi(row.runVehicleS, row.ci95VehicleS))])}
+    <p>${notes.filter(Boolean).join(" ")}</p>`;
+}
+
 function freightHtml(row) {
-  if (row.freightStatus === "available") return `${num(row.freightBenefitVehicleS)} giây-xe${row.freightVehicleCount ? ` (${num(row.freightVehicleCount)} xe)` : ""}`;
+  if (row.freightStatus === "available") return `${vehicleS(row.freightBenefitVehicleS)}${row.freightVehicleCount ? ` (${num(row.freightVehicleCount)} xe)` : ""}`;
   return row.freightStatus === "incomplete" ? "Thiếu chỉ số xe hàng" : "Không có dữ liệu";
 }
 
@@ -284,8 +309,9 @@ function outcomeHtml(view, outcome, payload) {
         <p>Còn lại <b data-testid="remaining-budget">${money(result.remainingBudgetVnd)}</b></p></div>
         <div class="budget-meter"><div><span>Đã dùng ngân sách</span><b>${budget > 0 ? num(100 * result.totalCostVnd / budget) : "0"}%</b></div>
         <meter min="0" max="${Math.max(1, budget)}" value="${result.totalCostVnd}" aria-label="Ngân sách đã dùng">${money(result.totalCostVnd)}</meter></div>
-        ${definitions([["Ngân sách", money(budget)], ["Tổng chi", money(result.totalCostVnd)], ["Tổng lợi ích ước tính", `${num(result.totalBenefitVehicleS)} giây-xe`],
+        ${definitions([["Ngân sách", money(budget)], ["Tổng chi", money(result.totalCostVnd)], [result.groupComparison ? "Lợi ích mô phỏng cả nhóm" : "Tổng lợi ích ước tính", withCi(result.totalBenefitVehicleS, result.groupComparison?.chosen.ci95VehicleS)],
           ["Đối chiếu độc lập", crossCheckText(result.crossCheck)]])}
+        ${groupHtml(result.groupComparison)}
         ${table(["Nút / gói", "Giá gói", "Trong phương án"], payload.input.candidates.map(row => [`${show(row.nodeId)} / ${show(row.packageId)}`,
           money(row.cost.amountVnd), result.selectedNodeIds.includes(row.nodeId) ? pill("Chọn", "ok") : pill("Không chọn")]))}`;
     }
@@ -293,7 +319,7 @@ function outcomeHtml(view, outcome, payload) {
     content += `<p>Độ phủ ${show(coverage.evaluatedCount)}/${show(coverage.requestedCount)} nút yêu cầu · ${show(coverage.candidateSetCount)} nút trong tập</p>
       ${table(["Nút / gói", "Lần mốc / thử", "Lợi ích toàn bộ xe", "Lợi ích xe hàng"], result.benefits.map(row => [
         `${show(row.nodeId)} / ${show(row.packageId)}`, `${show(row.baselineRunId)} / ${show(row.trialRunId)}`,
-        `<b data-testid="benefit-value">${num(row.benefitVehicleS)} giây-xe</b>`,
+        `<b data-testid="benefit-value">${withCi(row.benefitVehicleS, row.ci95VehicleS)}</b>`,
         freightHtml(row),
       ]))}`;
   }
@@ -489,7 +515,7 @@ function sourceTable(records) {
 function readSources(role, data) {
   const candidates = list(data.candidates);
   const items = role === "E1" ? [data.network, data.candidateSet, data.profile, data.observation, data.phaseReport]
-    : [data.candidateSet, data.baseline, ...candidates.map(row => row?.trial), { id: "Ngân sách", source: data.budget?.source },
+    : [data.candidateSet, data.baseline, ...candidates.map(row => row?.trial), ...list(data.groupTrials).map(row => row?.trial), { id: "Ngân sách", source: data.budget?.source },
       ...candidates.map(row => ({ id: row?.packageId, source: row?.cost?.source }))];
   return items.filter(item => item?.source && typeof item.source === "object");
 }
@@ -600,12 +626,18 @@ app.addEventListener("click", async event => {
   }
   if (action === "compare-detail") {
     const base = input.baseline;
-    const trials = list(input.candidates).map(row => row?.trial);
+    const trials = [...list(input.candidates), ...list(input.groupTrials)].map(row => row?.trial);
     const titles = {
       networkId: "Mạng", baseConfigId: "Cấu hình nền", demandId: "Nhu cầu", observationVersion: "Quan sát",
-      vehicleScope: "Tập xe", seed: "seed", startS: "Bắt đầu (s)", endS: "Kết thúc (s)", metricDefinition: "Định nghĩa chỉ số",
+      vehicleScope: "Tập xe", seed: "seed", seedCount: "Số seed", startS: "Bắt đầu (s)", endS: "Kết thúc (s)", metricDefinition: "Định nghĩa chỉ số",
     };
-    openDetail("Điều kiện đối chứng", table(["Điều kiện", show(base?.id), ...trials.map(run => show(run?.id))],
+    // Many runs do not fit side by side, so only the ones that differ from the baseline are named.
+    const compact = trials.length > 4;
+    const differing = key => trials.filter(run => run?.conditions?.[key] !== base?.conditions?.[key]);
+    const summary = key => differing(key).length ? differing(key).map(run => pill(`${run?.id}: ${run?.conditions?.[key] ?? "—"}`, "bad")).join(" ") : `Cả ${trials.length} lần giống mốc`;
+    if (compact) openDetail("Điều kiện đối chứng", table(["Điều kiện", show(base?.id), "Các lần chạy thử"],
+      Object.entries(titles).map(([key, title]) => [title, show(base?.conditions?.[key]), summary(key)])) + '<h3>Nguồn hồ sơ</h3>' + sourceTable(readSources("E2", input)));
+    else openDetail("Điều kiện đối chứng", table(["Điều kiện", show(base?.id), ...trials.map(run => show(run?.id))],
       Object.entries(titles).map(([key, title]) => [title, show(base?.conditions?.[key]), ...trials.map(run => {
         const actual = run?.conditions?.[key];
         return actual !== base?.conditions?.[key] ? pill(actual, "bad") : show(actual);

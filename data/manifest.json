@@ -154,8 +154,8 @@
         "result": {
           "action": "hold",
           "targetPhaseId": "P1",
-          "greenTotalS": 32,
-          "remainingGreenS": 20
+          "greenTotalS": 30,
+          "remainingGreenS": 18
         }
       }
     },
@@ -181,12 +181,12 @@
         "status": "ok",
         "result": {
           "selectedNodeIds": [
-            "B",
-            "C"
+            "A",
+            "D"
           ],
-          "totalCostVnd": 190000000,
-          "remainingBudgetVnd": 10000000,
-          "totalBenefitVehicleS": 67
+          "totalCostVnd": 120000000,
+          "remainingBudgetVnd": 80000000,
+          "totalBenefitVehicleS": 10813.987
         }
       }
     },

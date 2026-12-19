@@ -114,6 +114,24 @@ test("a published candidate set keeps its reasons and can be used by E2", async 
   assert.deepEqual((await e2.validity(saved.reportId)).changes.map(change => change.component), ["candidateSet", "configuration"]);
 });
 
+test("group runs decide the plan, are exported and mark older plans when they change", async t => {
+  const { database, login } = await startServer(t);
+  const e2 = await login("e2.test");
+  const payload = await load("e2-nhieu-nut");
+  const first = await e2.send("/api/e2/plans", payload);
+  assert.deepEqual(first.result.selectedNodeIds, ["A", "D"]);
+  assert.equal((await e2.validity(first.reportId)).status, "current");
+  assert.match(await e2.csv(first.reportId), /"20","Lần chạy cả nhóm"/);
+  assert.match(await e2.csv(first.reportId, "comparison"), /"THU4-AD","Thử cả nhóm","A \+ D","G4-A \+ G4-D"/);
+  assert.match((await database.query("SELECT gia_dinh FROM phuong_an WHERE ma_yc=$1", [first.requestId])).rows[0].gia_dinh, /^group/);
+
+  const { trial } = payload.input.groupTrials.find(group => group.nodeIds.join("") === "AD");
+  trial.metrics.totalTimeLossVehicleS += 20000;
+  const second = await e2.send("/api/e2/plans", payload);
+  assert.deepEqual(second.versionNotices.map(notice => notice.recordId), ["THU4-AD"]);
+  assert.deepEqual((await e2.validity(first.reportId)).changes.map(change => change.label), ["Lần chạy cả nhóm"]);
+});
+
 test("saved plans show what changed when they are opened and exported", async t => {
   const { database, login } = await startServer(t);
   const e2 = await login("e2.test");
@@ -161,6 +179,8 @@ test("saved plans show what changed when they are opened and exported", async t 
   assert.ok(unverified.missing.length > 0);
 });
 
+// Four nodes with assumed single-node evidence and no group runs.
+const addedSample = "../test/fixtures/e2-cong-tung-nut";
 const manifest = JSON.parse(await readFile(new URL("../data/manifest.json", import.meta.url), "utf8"));
 const routeOf = ({ caseId, role }) => role === "E2" ? "/api/e2/plans" : caseId === "e1-ung-vien" ? "/api/e1/candidates" : "/api/e1/advice";
 
@@ -227,7 +247,7 @@ test("blocked requests keep their evidence in D3 to D7", async t => {
   assert.deepEqual(pairs.rows.map(row => [row.trang_thai, row.ket_qua_dieu_kien]), [["pending_check", "pending"], ["rejected", "failed"]]);
   assert.match(pairs.rows[1].ly_do, /seed/);
 
-  const partial = await load("e2-thieu-doi-chung");
+  const partial = await load("../test/fixtures/e2-cong-thieu-doi-chung");
   partial.input.candidates[0].cost.amountVnd = null;
   const plan = await e2.send("/api/e2/plans", partial);
   assert.equal(plan.status, "blocked");
@@ -251,7 +271,7 @@ test("blocked requests keep their evidence in D3 to D7", async t => {
     input => { input.candidateSet.nodeIds = ["A", "B"]; }, input => { input.budget = null; },
     input => { input.candidates[0].required = input.candidates[0].excluded = true; },
   ]) {
-    const payload = await load("e2-nhieu-nut");
+    const payload = await load(addedSample);
     change(payload.input);
     assert.equal((await e2.send("/api/e2/plans", payload)).status, "blocked", change.toString());
   }
@@ -292,7 +312,7 @@ test("saved results are found by code and exported with their evidence", async t
   const other = await login("e2.other");
   const advice = await e1.send("/api/e1/advice", await load("e1-hop-le"));
   const blocked = await e1.send("/api/e1/advice", await load("e1-so-dem"));
-  const plan = await e2.send("/api/e2/plans", await load("e2-nhieu-nut"));
+  const plan = await e2.send("/api/e2/plans", await load(addedSample));
   const found = async (client, code) => (await client.history(code)).map(row => row.ma_b_cao);
   assert.deepEqual(await found(e1, "qs1-so-dem"), [blocked.reportId]);
   const { report, tables } = await e1.report(advice.reportId);
@@ -317,7 +337,7 @@ test("another currency is blocked in D7 and the independent check reaches the CS
   const payload = await load("e2-hop-le");
   const small = await e2.send("/api/e2/plans", payload);
   assert.match(await e2.csv(small.reportId), /"Đối chiếu độc lập"[^]*"Khớp, đã duyệt riêng 2 tổ hợp của 1 nút"/);
-  const large = await e2.send("/api/e2/plans", await load("e2-nhieu-nut"));
+  const large = await e2.send("/api/e2/plans", await load(addedSample));
   assert.match(await e2.csv(large.reportId), /"Không áp dụng vì có 4 nút/);
 
   payload.input.budget.currency = payload.input.candidates[0].cost.currency = "USD";

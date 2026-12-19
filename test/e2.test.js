@@ -84,6 +84,76 @@ test("E2 keeps required-node rules and reports an infeasible required budget", (
   assert.equal(output.crossCheck.status, "matched");
 });
 
+function groupPayload(groupLoss) {
+  const payload = payloadWithNodes(3);
+  const { input } = payload;
+  input.budget.amountVnd = 20;
+  const nodes = input.candidates.map(candidate => candidate.nodeId);
+  input.groupTrials = [[0, 1], [0, 2], [1, 2]].map((pair, index) => {
+    const trial = structuredClone(input.candidates[0].trial);
+    const picked = pair.map(position => input.candidates[position]);
+    Object.assign(trial, { id: `GROUP-${index}`, upgradedNodeId: null, packageId: null,
+      upgrades: picked.map(({ nodeId, packageId }) => ({ nodeId, packageId })) });
+    trial.metrics.totalTimeLossVehicleS = groupLoss[index];
+    return { nodeIds: pair.map(position => nodes[position]), trial };
+  });
+  return payload;
+}
+
+test("E2 uses group runs instead of adding single benefits", () => {
+  // Single benefits are 1, 2 and 3, so adding picks the last two nodes. The runs favour the first two.
+  const payload = groupPayload([110, 118, 119]);
+  const { status, result } = runE2(payload);
+  assert.equal(status, "ok");
+  assert.deepEqual([result.selectedNodeIds, result.totalBenefitVehicleS], [["N00", "N01"], 10]);
+  assert.deepEqual([result.groupComparison.bySum.nodeIds, result.groupComparison.bySum.sumVehicleS, result.groupComparison.bySum.runVehicleS], [["N01", "N02"], 5, 1]);
+  assert.equal(result.crossCheck.status, "matched");
+
+  // When every pair is worse than one node, one node is enough.
+  assert.deepEqual(runE2(groupPayload([119, 119, 119])).result.selectedNodeIds, ["N02"]);
+
+  delete payload.input.groupTrials;
+  const added = runE2(payload);
+  assert.deepEqual([added.result.selectedNodeIds, added.result.totalBenefitVehicleS, added.result.groupComparison], [["N01", "N02"], 5, undefined]);
+});
+
+test("E2 blocks a plan when a group run is missing, duplicated or describes other nodes", () => {
+  for (const [change, code] of [
+    [input => { input.groupTrials.pop(); }, "GROUP_TRIAL_MISSING"],
+    [input => { input.groupTrials[1].trial.upgrades[0].nodeId = "N01"; }, "CONDITION_MISMATCH"],
+    [input => { input.groupTrials[1].trial.conditions.seed += 1; }, "CONDITION_MISMATCH"],
+    [input => { input.groupTrials[1].nodeIds = ["N00", "X"]; }, "INVALID_INPUT"],
+    [input => { input.groupTrials[1] = structuredClone(input.groupTrials[0]); }, "INVALID_INPUT"],
+    [input => { input.groupTrials = "x"; }, "INVALID_INPUT"],
+  ]) {
+    const payload = groupPayload([110, 118, 119]);
+    change(payload.input);
+    const output = runE2(payload);
+    assert.equal(output.status, "blocked", code);
+    assert.ok(output.errors.some(error => error.code === code), `${code}: ${JSON.stringify(output.errors)}`);
+  }
+  // A group outside the budget is not needed.
+  const cheap = groupPayload([110, 118, 119]);
+  cheap.input.budget.amountVnd = 10;
+  cheap.input.groupTrials = [];
+  assert.equal(runE2(cheap).status, "ok");
+});
+
+test("E2 averages benefits over the declared number of seeds", () => {
+  const payload = threeCandidatePayload();
+  const single = runE2(payload).result;
+  const { input } = payload;
+  for (const run of [input.baseline, ...input.candidates.map(candidate => candidate.trial)]) {
+    run.conditions.seedCount = 4;
+    for (const metrics of [run.metrics, run.metrics.freight].filter(Boolean)) {
+      for (const key of ["totalTimeLossVehicleS", "expected", "departed", "arrived"]) metrics[key] *= 4;
+    }
+  }
+  assert.deepEqual(runE2(payload).result.benefits.map(row => row.benefitVehicleS), single.benefits.map(row => row.benefitVehicleS));
+  input.candidates[0].trial.conditions.seedCount = 3;
+  assert.equal(runE2(payload).status, "blocked");
+});
+
 test("E2 rejects a price or a budget in another currency", () => {
   const payload = threeCandidatePayload();
   payload.input.budget.currency = payload.input.candidates[0].cost.currency = "VND";
