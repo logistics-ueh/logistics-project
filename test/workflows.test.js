@@ -94,21 +94,17 @@ test("a published candidate set keeps its reasons and can be used by E2", async 
   await e1.send("/api/e1/candidates", payload);
   assert.equal((await e2.post("/api/e1/candidates", payload)).status, 403);
 
-  const nodes = await database.query("SELECT ma_nut, ket_luan, ly_do FROM nut_trong_tap WHERE ma_ban_tap='UT1@1' ORDER BY ma_nut");
-  assert.deepEqual(nodes.rows.map(row => [row.ma_nut, row.ket_luan]), [["A", "candidate"], ["B", "excluded"], ["C", "excluded"], ["D", "candidate"]]);
+  const nodes = await database.query("SELECT ma_nut, ket_luan, ly_do FROM nut_trong_tap WHERE ma_ban_tap='UT3@1' ORDER BY ma_nut");
+  assert.deepEqual(nodes.rows.map(row => [row.ma_nut, row.ket_luan]), [...["A", "B", "C", "D"].map(nodeId => [nodeId, "candidate"]), ["E", "excluded"], ["F", "excluded"]]);
   assert.ok(nodes.rows.every(row => row.ly_do));
 
   const changed = structuredClone(payload);
-  changed.input.network.nodes[2].signalized = true;
+  changed.input.network.nodes[5].signalized = true;
   assert.equal((await e1.post("/api/e1/candidates", changed)).status, 409);
 
-  const plan = await load("e2-hop-le");
-  const { input } = plan;
-  input.candidateSetId = "UT1";
-  input.candidateSet = { id: "UT1", nodeIds: ["A", "D"], source: payload.input.candidateSet.source };
-  input.requestedNodeIds = ["A"];
-  for (const run of [input.baseline, input.candidates[0].trial]) run.candidateSetId = "UT1";
-  const saved = await e2.send("/api/e2/plans", plan);
+  // The shipped four-node sample must work on the set that E1 published, without edits.
+  const saved = await e2.send("/api/e2/plans", await load("e2-nhieu-nut"));
+  assert.deepEqual((await database.query("SELECT ma_nut FROM nut_trong_tap WHERE ma_ban_tap='UT3@1' AND ket_luan='excluded' ORDER BY ma_nut")).rows.map(row => row.ma_nut), ["E", "F"]);
   assert.equal((await e2.validity(saved.reportId)).status, "current");
 
   // A new network version makes plans based on the old one historical.
@@ -199,7 +195,7 @@ test("counts and other clocks are kept without being mixed into the queue rule",
     { phaseId: "P2", observedTotal: 0, missingDirectionIds: ["H2"] }]);
   const row = (await database.query("SELECT loai_do, gia_tri::float8 AS value, dinh_nghia FROM so_do_huong WHERE loai_do='count'")).rows[0];
   assert.deepEqual(row, { loai_do: "count", value: 14, dinh_nghia: "passed_stop_line/300s" });
-  assert.equal((await database.query("SELECT nguon_den FROM cau_hinh_nut WHERE ma_ban_hs='HS2@1'")).rows[0].nguon_den, "Khai báo trong hồ sơ");
+  assert.equal((await database.query("SELECT nguon_den FROM cau_hinh_nut WHERE ma_ban_hs='HS3@1'")).rows[0].nguon_den, "Khai báo trong hồ sơ");
 
   const simulated = await load("e1-dong-ho-mo-phong");
   assert.equal((await e1.send("/api/e1/advice", simulated)).result.quality.observationAgeS, 3);
@@ -310,7 +306,7 @@ test("saved results are found by code and exported with their evidence", async t
 
   assert.match(await e1.csv(blocked.reportId, "observation"), /"H2","Số đếm","14","xe","300"/);
   const comparison = await e2.csv(plan.reportId, "comparison");
-  assert.match(comparison, /"THU2-A","Thử","A","G-A","Xe hàng","30","30","392"/);
+  assert.match(comparison, /"THU3-A","Thử","A","G-A","Xe hàng","30","30","392"/);
   assert.equal((await e1.post(`/api/reports/${blocked.reportId}/export.csv`, {})).status, 409);
   assert.equal((await e1.post(`/api/reports/${advice.reportId}/export.csv?table=comparison`, {})).status, 409);
 });

@@ -5,16 +5,16 @@
   "provenance": {
     "kind": "assumed",
     "reference": "Mạng mẫu giả định để thử lọc nút ứng viên",
-    "version": "demo-1"
+    "version": "demo-2"
   },
   "input": {
     "requestId": "C1",
     "network": {
-      "id": "MANG1",
+      "id": "MANG3",
       "name": "Mạng mẫu",
       "source": {
         "kind": "assumed",
-        "reference": "Hồ sơ mạng giả định MANG1",
+        "reference": "Hồ sơ mạng giả định MANG3, 6 nút",
         "version": "1",
         "recordedAt": "2026-12-03T08:02:00+07:00"
       },
@@ -22,44 +22,58 @@
         {
           "nodeId": "A",
           "name": "Nút A",
-          "areaId": "TUYEN-A",
+          "areaId": "KHU-MAU",
           "signalized": true,
           "signalSource": "Sơ đồ mẫu, giả định"
         },
         {
           "nodeId": "B",
           "name": "Nút B",
-          "areaId": "TUYEN-B",
+          "areaId": "KHU-MAU",
           "signalized": true,
           "signalSource": "Sơ đồ mẫu, giả định"
         },
         {
           "nodeId": "C",
           "name": "Nút C",
-          "areaId": "TUYEN-A",
-          "signalized": false,
+          "areaId": "KHU-MAU",
+          "signalized": true,
           "signalSource": "Sơ đồ mẫu, giả định"
         },
         {
           "nodeId": "D",
           "name": "Nút D",
-          "areaId": "TUYEN-A",
+          "areaId": "KHU-MAU",
           "signalized": true,
+          "signalSource": "Sơ đồ mẫu, giả định"
+        },
+        {
+          "nodeId": "E",
+          "name": "Nút E",
+          "areaId": "KHU-KHAC",
+          "signalized": true,
+          "signalSource": "Sơ đồ mẫu, giả định"
+        },
+        {
+          "nodeId": "F",
+          "name": "Nút F",
+          "areaId": "KHU-MAU",
+          "signalized": false,
           "signalSource": "Sơ đồ mẫu, giả định"
         }
       ]
     },
     "scope": {
-      "areaId": "TUYEN-A",
-      "networkId": "MANG1",
+      "areaId": "KHU-MAU",
+      "networkId": "MANG3",
       "networkVersion": "1",
       "criterion": "existing_signals"
     },
     "candidateSet": {
-      "id": "UT1",
+      "id": "UT3",
       "source": {
         "kind": "assumed",
-        "reference": "Tập ứng viên Tuyến mẫu A từ hồ sơ MANG1",
+        "reference": "Tập ứng viên Khu mẫu từ hồ sơ MANG3",
         "version": "1",
         "recordedAt": "2026-12-03T08:02:00+07:00"
       }

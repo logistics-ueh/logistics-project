@@ -8,11 +8,11 @@
     "version": "1"
   },
   "input": {
-    "requestId": "I2-THIEU",
-    "contextId": "BC2",
-    "candidateSetId": "T2",
+    "requestId": "I3-THIEU",
+    "contextId": "BC3",
+    "candidateSetId": "UT3",
     "candidateSet": {
-      "id": "T2",
+      "id": "UT3",
       "nodeIds": [
         "A",
         "B",
@@ -21,9 +21,9 @@
       ],
       "source": {
         "kind": "assumed",
-        "reference": "Tập ứng viên giả định T2 gồm 4 nút",
+        "reference": "Tập ứng viên Khu mẫu từ hồ sơ MANG3",
         "version": "1",
-        "recordedAt": "2026-12-03T08:20:00+07:00"
+        "recordedAt": "2026-12-03T08:02:00+07:00"
       }
     },
     "requestedNodeIds": null,
@@ -31,30 +31,30 @@
       "amountVnd": 200000000,
       "source": {
         "kind": "assumed",
-        "reference": "Khai báo ngân sách giả định I2",
+        "reference": "Khai báo ngân sách giả định I3",
         "version": "1",
         "recordedAt": "2026-12-03T08:25:00+07:00"
       }
     },
     "baseline": {
-      "id": "MOC2",
-      "contextId": "BC2",
-      "candidateSetId": "T2",
+      "id": "MOC3",
+      "contextId": "BC3",
+      "candidateSetId": "UT3",
       "upgradedNodeId": null,
       "packageId": null,
       "source": {
         "kind": "assumed",
-        "reference": "Hồ sơ giả định MOC2, có nhóm xe hàng",
+        "reference": "Hồ sơ giả định MOC3, có nhóm xe hàng",
         "version": "1",
         "recordedAt": "2026-12-03T08:15:00+07:00"
       },
       "conditions": {
-        "networkId": "bm1",
-        "baseConfigId": "bcf1",
-        "demandId": "bnc1",
-        "observationVersion": "QS1",
+        "networkId": "bm3",
+        "baseConfigId": "bcf3",
+        "demandId": "bnc3",
+        "observationVersion": "QS3",
         "vehicleScope": "all_expected_vehicles",
-        "seed": 41,
+        "seed": 43,
         "startS": 0,
         "endS": 900,
         "metricDefinition": "network_sum_timeLoss"
@@ -100,24 +100,24 @@
           }
         },
         "trial": {
-          "id": "THU2-A",
-          "contextId": "BC2",
-          "candidateSetId": "T2",
+          "id": "THU3-A",
+          "contextId": "BC3",
+          "candidateSetId": "UT3",
           "upgradedNodeId": "A",
           "packageId": "G-A",
           "source": {
             "kind": "assumed",
-            "reference": "Hồ sơ giả định THU2-A, có nhóm xe hàng",
+            "reference": "Hồ sơ giả định THU3-A, có nhóm xe hàng",
             "version": "1",
             "recordedAt": "2026-12-03T08:15:00+07:00"
           },
           "conditions": {
-            "networkId": "bm1",
-            "baseConfigId": "bcf1",
-            "demandId": "bnc1",
-            "observationVersion": "QS1",
+            "networkId": "bm3",
+            "baseConfigId": "bcf3",
+            "demandId": "bnc3",
+            "observationVersion": "QS3",
             "vehicleScope": "all_expected_vehicles",
-            "seed": 41,
+            "seed": 43,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"
@@ -163,24 +163,24 @@
           }
         },
         "trial": {
-          "id": "THU2-B",
-          "contextId": "BC2",
-          "candidateSetId": "T2",
+          "id": "THU3-B",
+          "contextId": "BC3",
+          "candidateSetId": "UT3",
           "upgradedNodeId": "B",
           "packageId": "G-B",
           "source": {
             "kind": "assumed",
-            "reference": "Hồ sơ giả định THU2-B, có nhóm xe hàng",
+            "reference": "Hồ sơ giả định THU3-B, có nhóm xe hàng",
             "version": "1",
             "recordedAt": "2026-12-03T08:15:00+07:00"
           },
           "conditions": {
-            "networkId": "bm1",
-            "baseConfigId": "bcf1",
-            "demandId": "bnc1",
-            "observationVersion": "QS1",
+            "networkId": "bm3",
+            "baseConfigId": "bcf3",
+            "demandId": "bnc3",
+            "observationVersion": "QS3",
             "vehicleScope": "all_expected_vehicles",
-            "seed": 41,
+            "seed": 43,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"
@@ -226,24 +226,24 @@
           }
         },
         "trial": {
-          "id": "THU2-C",
-          "contextId": "BC2",
-          "candidateSetId": "T2",
+          "id": "THU3-C",
+          "contextId": "BC3",
+          "candidateSetId": "UT3",
           "upgradedNodeId": "C",
           "packageId": "G-C",
           "source": {
             "kind": "assumed",
-            "reference": "Hồ sơ giả định THU2-C, có nhóm xe hàng",
+            "reference": "Hồ sơ giả định THU3-C, có nhóm xe hàng",
             "version": "1",
             "recordedAt": "2026-12-03T08:15:00+07:00"
           },
           "conditions": {
-            "networkId": "bm1",
-            "baseConfigId": "bcf1",
-            "demandId": "bnc1",
-            "observationVersion": "QS1",
+            "networkId": "bm3",
+            "baseConfigId": "bcf3",
+            "demandId": "bnc3",
+            "observationVersion": "QS3",
             "vehicleScope": "all_expected_vehicles",
-            "seed": 41,
+            "seed": 43,
             "startS": 0,
             "endS": 900,
             "metricDefinition": "network_sum_timeLoss"

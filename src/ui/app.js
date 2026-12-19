@@ -13,7 +13,7 @@ const routes = {
 };
 const labels = {
   "e1-hop-le": "Hàng chờ hợp lệ — QS1", "e1-thieu-h2": "Thiếu số đo hướng H2",
-  "e1-du-phong": "Thiếu H2, có chương trình dự phòng", "e1-ung-vien": "Tuyến mẫu A, 4 nút",
+  "e1-du-phong": "Thiếu H2, có chương trình dự phòng", "e1-ung-vien": "Khu mẫu, 6 nút",
   "e2-hop-le": "Đối chứng hợp lệ — 100 triệu", "e2-ngan-sach-50tr": "Ngân sách 50 triệu",
   "e2-lech-seed": "Đối chứng lệch seed",
   "e1-so-dem": "H2 chỉ có số đếm xe", "e1-dong-ho-mo-phong": "Mốc giờ theo đồng hồ mô phỏng",

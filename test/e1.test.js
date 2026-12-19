@@ -95,13 +95,33 @@ test("E1 blocks when the fallback is rejected, missing, or the phase is not reli
 
 test("Candidate filter keeps signalized nodes in scope and explains every exclusion", () => {
   const output = runCandidates(candidateCase);
-  assert.deepEqual(output.result.eligibleNodeIds, ["A", "D"]);
+  assert.deepEqual(output.result.eligibleNodeIds, ["A", "B", "C", "D"]);
   assert.deepEqual(output.result.nodes.map(node => node.reason),
-    ["Có đèn trong phạm vi", "Ngoài phạm vi TUYEN-A", "Không có đèn", "Có đèn trong phạm vi"]);
+    [...Array(4).fill("Có đèn trong phạm vi"), "Ngoài phạm vi KHU-MAU", "Không có đèn"]);
 
   const empty = runWith(candidateCase, input => { for (const node of input.network.nodes) node.signalized = false; });
   assert.equal(empty.status, "ok");
   assert.deepEqual(empty.result.eligibleNodeIds, []);
+});
+
+test("E2 multi-node samples use exactly the candidate set published by E1", async () => {
+  const { result } = runCandidates(candidateCase);
+  const { source } = candidateCase.input.candidateSet;
+  for (const name of ["e2-nhieu-nut", "e2-thieu-doi-chung"]) {
+    const { input } = await load(name);
+    assert.deepEqual(input.candidateSet, { id: result.candidateSetId, nodeIds: result.eligibleNodeIds, source }, name);
+  }
+});
+
+test("samples with the same run conditions describe the same vehicles", async () => {
+  const runs = new Map();
+  for (const name of ["e2-hop-le", "e2-ngan-sach-50tr", "e2-lech-seed", "e2-nhieu-nut", "e2-thieu-doi-chung"]) {
+    const { baseline } = (await load(name)).input;
+    const key = JSON.stringify(baseline.conditions);
+    const value = { id: baseline.id, metrics: baseline.metrics };
+    assert.deepEqual(value, runs.get(key) ?? value, name);
+    runs.set(key, value);
+  }
 });
 
 test("Candidate filter does not guess an unknown scope, version or signal flag", () => {

@@ -10,11 +10,11 @@
   "input": {
     "requestId": "O1-SO-DEM",
     "profile": {
-      "id": "HS2",
+      "id": "HS3",
       "nodeId": "A",
       "source": {
         "kind": "assumed",
-        "reference": "Hồ sơ giả định HS2, có khai báo cờ có đèn",
+        "reference": "Hồ sơ giả định HS3, có khai báo cờ có đèn",
         "version": "1",
         "recordedAt": "2026-12-03T08:01:00+07:00"
       },
@@ -74,7 +74,7 @@
     },
     "observation": {
       "id": "QS1-SO-DEM",
-      "profileId": "HS2",
+      "profileId": "HS3",
       "profileVersion": "1",
       "nodeId": "A",
       "phaseReportId": "AP1-SO-DEM",
@@ -108,7 +108,7 @@
     },
     "phaseReport": {
       "id": "AP1-SO-DEM",
-      "profileId": "HS2",
+      "profileId": "HS3",
       "profileVersion": "1",
       "nodeId": "A",
       "phaseId": "P1",
