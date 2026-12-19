@@ -7,11 +7,11 @@ This branch adds a persistent PostgreSQL-compatible data layer and a Node.js API
 - The server applies versioned, checksum-checked SQL migrations at startup.
 - Local runs use PGlite, an embedded PostgreSQL engine. Its data is stored in `.local-data/eupor.pgdata`.
 - Setting `DATABASE_URL` switches the same API to a PostgreSQL server such as Supabase.
-- The migration creates the 36 business tables in the R6 model, the D1–D9 catalog, server accounts and sessions, request snapshots, and separate all-vehicle/freight benefit records.
+- The migration creates the 36 business tables of the ERD (R6 and R7 use the same tables), the D1–D9 catalog, server accounts and sessions, request snapshots, and separate all-vehicle/freight benefit records.
 - Each version attached to a source record must be a positive integer. Dataset-level labels such as `R6` remain separate provenance labels.
 - Existing D1/D2 rows created before content fingerprints were added are marked `legacy-unverified`. Submit them as a new source version before using them in a new plan.
-- E1 can validate a profile, produce a queue-based phase recommendation, and save its inputs, advice, report, and D9 events.
-- E2 can validate imported comparison data, calculate per-node time-loss benefits, and find the best portfolio for up to 16 candidates. Sets of up to three are also cross-checked by a separate full enumeration. Missing complete freight metrics remain marked as unavailable.
+- E1 can validate a profile, produce a queue-based phase recommendation with a fixed or queue-based green time, and save its inputs, advice, report, and D9 events.
+- E2 can validate imported comparison data, calculate per-node time-loss benefits, and find the best portfolio for up to 16 candidates. Sets of up to three are also cross-checked by a separate full enumeration. Missing complete freight metrics remain marked as unavailable. When a file carries runs that upgrade several nodes together (`groupTrials`), the plan uses them instead of adding single-node benefits.
 - The API enforces E1, E2, and read-only Admin permissions on the server. It supports report history and retrieval plus UTF-8 CSV exports with D9 export receipts and events.
 
 The web app currently receives prepared JSON samples or user-provided JSON. It does not import SUMO networks, routes, camera video, or TripInfo files. It does not launch or control SUMO runs. The E1 response is a recommendation for review and does not switch a real signal controller. If the queue data is unusable, it may propose the fallback program declared in the profile. SUMO is used offline to prepare comparison data and is outside this application.
@@ -75,6 +75,6 @@ The tests cover the migrations, PostgreSQL persistence across restart, E1/E2 wri
 
 [docs/DOI_CHIEU_FR_NFR_W5.md](docs/DOI_CHIEU_FR_NFR_W5.md) lists the status of all 50 FRs and 20 NFRs in the current W5 set, in Vietnamese. The main gaps are:
 
-- Candidate sets, fallback programs and network data in the samples are assumed, not surveyed.
-- NFR-W5-01 to 05 meet the 1-second threshold on the development machine with PGlite. Response times on Render, network time and browser rendering were not measured.
+- Candidate sets, fallback programs, prices and network data in the samples are assumed, not surveyed. The four-node sample holds SUMO results on an assumed network, not field measurements.
+- NFR-W5-01 to 05 meet the 1-second threshold on the development machine with PGlite. On Render, single requests took 0.16 to 0.54 s on 16/12/2026. Repeated runs, concurrent users and browser rendering were not measured.
 - Managed Supabase backup and restore has not been exercised.

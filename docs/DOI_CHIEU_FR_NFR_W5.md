@@ -1,6 +1,6 @@
 # Đối chiếu 50 FR và 20 NFR theo W5
 
-Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..50 và NFR-W5-01..20. Đây là kết quả tự kiểm tra trong lúc phát triển, chưa phải nghiệm thu của nhóm hoặc giảng viên.
+Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026 và 20/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..50 và NFR-W5-01..20. Đây là kết quả tự kiểm tra trong lúc phát triển, chưa phải nghiệm thu của nhóm hoặc giảng viên.
 
 | | Đạt | Một phần | Chưa có | Tổng |
 |---|---|---|---|---|
@@ -11,7 +11,9 @@ Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026, trên nhánh backend. Bộ y
 - **Một phần**: chạy được nhưng còn thiếu phần ghi ở cột bên phải.
 - **Chưa có**: chưa có chức năng.
 
-SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm trong phần mềm. Dữ liệu mẫu là giả định.
+SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm trong phần mềm. Ca 4 nút dùng kết quả SUMO trên mạng đường, lượng xe và giá giả định. Các ca mẫu khác là số giả định.
+
+Kiểm thử tự động: 39/39 bài đạt ngày 20/12/2026.
 
 ## Yêu cầu chức năng
 
@@ -34,7 +36,7 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-15 | Chuẩn bị bộ đầu vào tư vấn có nhãn | Đạt | Kết quả mang theo nguồn, chất lượng hoặc lý do thiếu. |
 | FR-W5-16 | Xác định điều kiện tư vấn theo pha hiện tại | Đạt | Kiểm tra pha hiện tại, thời gian đã chạy và chuyển tiếp cho phép. |
 | FR-W5-17 | Đề xuất giữ pha hoặc chuyển pha | Đạt | So hàng chờ theo pha, hòa điểm thì giữ pha hiện tại. Không xác định được hành động thì dừng ở 4.2, báo E1 phần cần bổ sung và không xét dự phòng. |
-| FR-W5-18 | Xác định thời lượng xanh đề xuất | Đạt | Trả tổng xanh, phần còn lại và vàng chuyển tiếp. Thiếu căn cứ thời lượng thì bị chặn, không xét dự phòng. |
+| FR-W5-18 | Xác định thời lượng xanh đề xuất | Đạt | Trả tổng xanh, phần còn lại và vàng chuyển tiếp. Hồ sơ khai một trong hai cách: tổng xanh cố định, hoặc theo hàng chờ của làn đông nhất; cả hai đều giữ trong min/max. Thử bằng ca `e1-hop-le` và `e1-theo-hang-cho`. Thiếu căn cứ thời lượng thì bị chặn, không xét dự phòng. |
 | FR-W5-19 | Kiểm tra tính hợp lệ của phương án đèn | Đạt | Kiểm tra lại pha đích, min/max và chuyển tiếp trước khi hiển thị. |
 | FR-W5-20 | Đề xuất phương án dự phòng theo cấu hình | Đạt | Khi hàng chờ không dùng được hoặc phương án thường bị bác ở 4.3, xét chương trình dự phòng trong hồ sơ đúng một lần rồi kiểm tra như phương án thường. Pha hiện tại không đáng tin thì không xét. |
 | FR-W5-21 | Trả trạng thái không đủ điều kiện khuyến nghị | Đạt | Trả trạng thái bị chặn, lý do và dữ liệu cần bổ sung. |
@@ -44,7 +46,7 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-25 | Kiểm tra tính tương thích của hai lần chạy | Đạt | So mạng, cấu hình, nhu cầu, seed, thời gian, tập xe, chỉ số, nút và gói. |
 | FR-W5-26 | Kiểm tra đầy đủ tập xe và trạng thái lần chạy | Đạt | Chặn khi còn xe đang chạy, chưa vào, teleport, bị loại hoặc có cờ lỗi. |
 | FR-W5-27 | Công bố kết luận thẩm định đối chứng | Đạt | Lưu kết luận đạt hoặc không đạt của từng cặp vào D5 kèm lý do, đồng thời báo cho E2. |
-| FR-W5-28 | Tính lợi ích riêng từng giao lộ | Đạt | Tính mốc trừ biến thể theo giây-xe, giữ dấu âm. |
+| FR-W5-28 | Tính lợi ích riêng từng giao lộ | Đạt | Tính mốc trừ biến thể theo giây-xe, giữ dấu âm. Hồ sơ gộp nhiều seed thì lấy trung bình một seed và hiện khoảng tin cậy nếu có. |
 | FR-W5-29 | Trình bày chỉ số riêng của nhóm xe hàng | Đạt | Tách nhóm xe hàng kèm số xe và giây-xe, đặt cạnh chỉ số toàn mạng. Hồ sơ có nhóm này nhưng thiếu chỉ số thì báo thiếu. Ca `e2-nhieu-nut` dùng số liệu giả định. |
 | FR-W5-30 | Ghi mức sẵn sàng của mọi ứng viên | Đạt | Lưu D6 một dòng cho mỗi nút trong tập: lợi ích hoặc lý do thiếu, kèm độ phủ. Thử bằng ca `e2-thieu-doi-chung`. |
 | FR-W5-31 | Kiểm tra giá trọn gói nâng cấp | Đạt | Nhận giá nguyên từ 0 VND kèm nguồn, đúng nút và gói. Giá khai bằng đơn vị tiền khác bị chặn. |
@@ -53,11 +55,11 @@ SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm tr
 | FR-W5-34 | Lưu phiên bản điều kiện đầu tư | Đạt | Lưu D7 cả khi giá, ngân sách hoặc ràng buộc còn lỗi, miễn là bối cảnh định danh được. Chi tiết lỗi nằm ở thông báo cùng mã yêu cầu. |
 | FR-W5-35 | Kiểm tra đủ dữ liệu trên tập được yêu cầu | Đạt | Nêu rõ nút còn thiếu lợi ích hoặc giá, không bỏ ngầm. |
 | FR-W5-36 | Đối chiếu bối cảnh và gói của bộ đầu tư | Đạt | Chặn khi giá khác gói hoặc lần chạy khác bối cảnh. |
-| FR-W5-37 | Lập bài toán lựa chọn trong ngân sách | Đạt | Biến chọn nhị phân, tổng lợi ích, ràng buộc ngân sách, bắt buộc và cấm. |
-| FR-W5-38 | Tìm danh mục và ghi trạng thái giải | Đạt | Giải chính xác tối đa 16 nút, trả phương án, danh mục rỗng hoặc vô nghiệm. |
+| FR-W5-37 | Lập bài toán lựa chọn trong ngân sách | Đạt | Biến chọn nhị phân, tổng lợi ích, ràng buộc ngân sách, bắt buộc và cấm. Làm thêm ngoài yêu cầu: hồ sơ có lần chạy cả nhóm thì dùng lợi ích của nhóm thay cho phép cộng riêng. |
+| FR-W5-38 | Tìm danh mục và ghi trạng thái giải | Đạt | Giải chính xác tối đa 16 nút, trả phương án, danh mục rỗng hoặc vô nghiệm. Thiếu lần chạy của một nhóm vừa ngân sách thì chặn và nêu tên nhóm. |
 | FR-W5-39 | Kiểm tra nghiệm và tính lại chi phí | Đạt | Tính lại chi phí, phần còn lại, lợi ích và ràng buộc. |
 | FR-W5-40 | Đối chiếu độc lập kết quả trên bộ thử nhỏ | Đạt | Với tối đa 3 nút, duyệt riêng mọi tập con rồi so kết quả. Trên 3 nút ghi không áp dụng. Kết luận hiện trên màn hình, trong báo cáo đã lưu và CSV. |
-| FR-W5-41 | Đóng gói kết quả đầu tư cùng giới hạn kết luận | Đạt | Kèm độ phủ, nguồn và giả định cộng lợi ích riêng. |
+| FR-W5-41 | Đóng gói kết quả đầu tư cùng giới hạn kết luận | Đạt | Kèm độ phủ, nguồn và giả định cộng lợi ích riêng. Có lần chạy cả nhóm thì hiện so sánh với cách cộng riêng. |
 | FR-W5-42 | Lưu và bàn giao phiên bản kết quả đầu tư | Đạt | Lưu D8 cả phương án chọn được lẫn kết quả bị chặn hoặc vô nghiệm, khi điều kiện đầu tư định danh được. Mở lại qua mã báo cáo hoặc mã phương án. |
 | FR-W5-43 | Tra cứu và xem kết quả tư vấn vận hành | Đạt | Tìm theo mã quan sát, tư vấn, yêu cầu hoặc báo cáo. Hiển thị số đo, chất lượng, mốc, đề xuất và lý do dạng bảng. |
 | FR-W5-44 | Tra cứu và xem phương án đầu tư | Đạt | Tìm theo mã phương án kèm phiên bản, bối cảnh hoặc tập. Hiển thị nút, giá từng gói, tổng chi, ngân sách và trạng thái dạng bảng. |
@@ -74,11 +76,11 @@ NFR-W5-01 đến 05: nhóm chốt ngưỡng ngày 15/12/2026, mỗi lần chạy
 
 | Mã | Yêu cầu | Trạng thái | Ghi chú |
 |---|---|---|---|
-| NFR-W5-01 | Đo thời gian kiểm tra đầu vào | Đạt | Hồ sơ E1: 8,9 ms. Đối chứng E2: 10,9 ms (1 nút), 21,0 ms (4 nút), 64,1 ms (16 nút). Điều kiện đầu tư có ngân sách sai, 16 nút: 92,1 ms. Chậm nhất 103,8 ms. Kiểm tra quan sát nằm trong thời gian tư vấn ở NFR-W5-02. |
-| NFR-W5-02 | Đo thời gian tư vấn | Đạt | 9,9 ms (ca thường), 10,3 ms (thiếu dữ liệu, bị chặn), 9,9 ms (dự phòng), quy mô 2 hướng và 2 pha. Chậm nhất 39,9 ms. |
-| NFR-W5-03 | Đo thời gian đánh giá lợi ích | Đạt | 18,4 ms (1 nút), 40,8 ms (4 nút), 124,6 ms (16 nút), đều có nhóm xe hàng. Chậm nhất 134,6 ms. |
-| NFR-W5-04 | Đo quá trình chọn theo quy mô | Đạt | 26,4 ms (1 nút), 49,4 ms (3 nút, có đối chiếu độc lập), 64,4 ms (4 nút), 188,0 ms (16 nút). Ca nặng nhất là 16 nút, đủ tiền cho mọi nút: 217,2 ms, chậm nhất 254,0 ms. Có đo riêng bước kiểm tra, tính lợi ích, tìm, kiểm tra lại và đối chiếu; bước tìm với 16 nút mất 2,5 ms. |
-| NFR-W5-05 | Đo thời gian mở và xuất | Đạt | Mở báo cáo: 2,2 ms (E1), 32,0 ms (E2, 16 nút). Xuất CSV: 4,9 ms (E1), 34,9 ms (E2, 16 nút), 32,9 ms khi không ghi được tệp. Chậm nhất 41,5 ms. |
+| NFR-W5-01 | Đo thời gian kiểm tra đầu vào | Đạt | Hồ sơ E1: 7,6 ms. Đối chứng E2: 9,6 ms (1 nút), 19,8 ms (4 nút), 57,9 ms (16 nút). Điều kiện đầu tư có ngân sách sai, 16 nút: 87,6 ms. Chậm nhất 120,1 ms. Kiểm tra quan sát nằm trong thời gian tư vấn ở NFR-W5-02. |
+| NFR-W5-02 | Đo thời gian tư vấn | Đạt | 9,1 ms (ca thường), 9,3 ms (thiếu dữ liệu, bị chặn), 9,2 ms (dự phòng), quy mô 2 hướng và 2 pha. Chậm nhất 36,9 ms. |
+| NFR-W5-03 | Đo thời gian đánh giá lợi ích | Đạt | 17,1 ms (1 nút), 37,8 ms (4 nút), 120,8 ms (16 nút), đều có nhóm xe hàng. Chậm nhất 127,9 ms. |
+| NFR-W5-04 | Đo quá trình chọn theo quy mô | Đạt | 25,2 ms (1 nút), 47,7 ms (3 nút, có đối chiếu độc lập), 59,9 ms (4 nút), 181,2 ms (16 nút). Ca nặng nhất là 16 nút, đủ tiền cho mọi nút: 215,5 ms, chậm nhất 238,4 ms. Có đo riêng bước kiểm tra, tính lợi ích, tìm, kiểm tra lại và đối chiếu; bước tìm với 16 nút mất 6,1 ms. |
+| NFR-W5-05 | Đo thời gian mở và xuất | Đạt | Mở báo cáo: 2,9 ms (E1), 31,0 ms (E2, 16 nút). Xuất CSV: 4,6 ms (E1), 33,3 ms (E2, 16 nút), 31,5 ms khi không ghi được tệp. Chậm nhất 37,3 ms. |
 | NFR-W5-06 | Định danh hồ sơ và phiên bản | Đạt | D1 và D2 từ chối nội dung khác dưới cùng phiên bản. Quan sát, bản tin pha, lần chạy và ngân sách thì giữ bản đầu, lưu bản mới riêng theo yêu cầu và báo rõ trên màn hình. |
 | NFR-W5-07 | Kiểm tra đầy đủ tham chiếu | Đạt | Đã thử hướng lạ, pha của nút khác, nút ngoài tập và giá của gói khác. |
 | NFR-W5-08 | Giữ nghĩa của dữ liệu bằng không và thiếu | Đạt | Đã thử số đo 0, số đo thiếu, giá 0, giá thiếu và lợi ích âm. |
@@ -95,6 +97,6 @@ NFR-W5-01 đến 05: nhóm chốt ngưỡng ngày 15/12/2026, mỗi lần chạy
 | NFR-W5-19 | Đối chiếu thay đổi trên cả đường xem và xuất | Đạt | Đã đổi từng thành phần trong test, nhãn đúng ở cả lúc mở và lúc xuất. Báo cáo gốc không bị sửa. |
 | NFR-W5-20 | Đọc lại tệp báo cáo UTF-8 | Đạt | CSV có BOM UTF-8, đọc đúng tiếng Việt, có nguồn, đơn vị và nhãn hiệu lực. |
 
-Cách đo thời gian: chạy `npm run bench:http`, 21 thao tác, mỗi thao tác 30 lần qua HTTP, gồm kiểm tra và ghi PGlite trong bộ nhớ, trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0). Lệnh in kích thước dữ liệu, mức 95%, lần chậm nhất và kết luận đạt hay không; chỉ cần một lần chạy từ 1000 ms trở lên là báo không đạt. Trong đợt đo ngày 15/12/2026, lần chậm nhất là 254,0 ms. Chạy lại ngày 16/12/2026 sau khi bổ sung FR-W5-31, 32, 40: vẫn đạt, chậm nhất 227,4 ms.
+Cách đo thời gian: chạy `npm run bench:http`, 21 thao tác, mỗi thao tác 30 lần qua HTTP, gồm kiểm tra và ghi PGlite trong bộ nhớ, trên cùng một máy (Intel Core i5-11400H, RAM 16 GB, Node.js 24.21.0). Lệnh in kích thước dữ liệu, mức 95%, lần chậm nhất và kết luận đạt hay không; chỉ cần một lần chạy từ 1000 ms trở lên là báo không đạt. Số trong bảng là đợt đo ngày 20/12/2026, lần chậm nhất 238,4 ms. Hai đợt trước cũng đạt: 254,0 ms (15/12) và 227,4 ms (16/12).
 
-Giới hạn: số liệu không gồm vẽ giao diện, đường mạng và thời gian web miễn phí trên Render thức dậy sau khi ngủ. Chưa đo trên bản web đang chạy ở Render.
+Giới hạn: số liệu không gồm vẽ giao diện, đường mạng và thời gian web miễn phí trên Render thức dậy sau khi ngủ. Trên bản Render, ngày 16/12/2026 có đo từng thao tác một lần khi diễn thử: 0,16–0,54 giây, tính cả đường mạng; chưa đo lặp và chưa thử nhiều người dùng cùng lúc.
