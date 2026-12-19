@@ -95,7 +95,9 @@ async function saveProfile(db, requestId, profile) {
      ON CONFLICT (ma_ban_hs, ma_nut) DO NOTHING`,
     [profileRowId, profile.nodeId, profile.freshnessLimitS,
       "So hàng chờ theo các hướng pha phục vụ; hòa điểm ưu tiên giữ pha.",
-      `Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây, giới hạn theo min/max pha.`,
+      profile.greenRule?.type === "queue_clearance"
+        ? `Theo hàng chờ: ${profile.greenRule.headwayS} giây mỗi xe ở làn đông nhất, khởi động ${profile.greenRule.startupS} giây, giới hạn theo min/max pha.`
+        : `Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây, giới hạn theo min/max pha.`,
       profile.fallback ? JSON.stringify(profile.fallback) : null,
       profile.signalized === true ? "Khai báo trong hồ sơ" : "Suy ra từ chương trình pha"],
   );

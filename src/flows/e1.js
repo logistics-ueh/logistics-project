@@ -79,6 +79,23 @@ function validateProfile(profile, errors) {
   }
 }
 
+const byQueue = profile => profile.greenRule?.type === "queue_clearance";
+
+// FR-W5-18: a profile may declare how long a queued vehicle needs, so the green time follows the queue.
+function validateGreenRule(profile, errors) {
+  const { greenRule: rule } = profile;
+  if (rule === undefined || rule === null) return;
+  const path = `${PROFILE}/greenRule`;
+  if (!isRecord(rule) || rule.type !== "queue_clearance" || !isNonnegative(rule.headwayS) || rule.headwayS === 0 || !isNonnegative(rule.startupS)) {
+    errors.push(invalid(path, "Cách tính thời lượng theo hàng chờ cần số giây mỗi xe lớn hơn 0 và thời gian khởi động không âm."));
+    return;
+  }
+  const served = new Set((Array.isArray(profile.lanes) ? profile.lanes : []).flatMap(lane => lane?.directionIds ?? []));
+  const without = (Array.isArray(profile.directionIds) ? profile.directionIds : []).filter(id => !served.has(id));
+  if (without.length) errors.push(invalid(`${PROFILE}/lanes`, `Chưa khai làn cho ${without.join(", ")} nên không tính được thời gian thoát hàng chờ.`,
+    "Khai báo làn phục vụ từng hướng, hoặc dùng tổng xanh mục tiêu cố định."));
+}
+
 function validateFallback(profile, errors) {
   const { fallback } = profile;
   if (fallback === undefined || fallback === null) return;
@@ -186,6 +203,7 @@ export function validateE1Profile(payload) {
   else validateSource(profile.source, `${PROFILE}/source`, errors);
   if (errors.length) return errors;
   validateProfile(profile, errors);
+  validateGreenRule(profile, errors);
   validateFallback(profile, errors);
   return errors;
 }
@@ -223,18 +241,36 @@ export function validateE1(payload) {
   return errors;
 }
 
-function propose(profile, report, phaseScores) {
+// Lanes empty side by side, so the fullest lane sets the time. A direction spreads evenly over its lanes.
+function fullestLaneQueue(profile, phase, queue) {
+  const lanesOf = id => profile.lanes.filter(lane => lane.directionIds.includes(id)).length;
+  return Math.ceil(Math.max(...profile.lanes.map(lane => lane.directionIds.filter(id => phase.directionIds.includes(id))
+    .reduce((total, id) => total + queue.get(id) / lanesOf(id), 0))));
+}
+
+function greenTime(profile, report, phase, hold, queue) {
+  const clamp = seconds => Math.min(phase.maxGreenS, Math.max(phase.minGreenS, seconds));
+  // With no vehicle waiting anywhere there is nothing to clear, so the declared target applies.
+  if (!byQueue(profile) || [...queue.values()].every(value => value === 0)) return { greenTotalS: clamp(profile.targetGreenTotalS), clearance: null };
+  const { headwayS, startupS } = profile.greenRule;
+  const laneQueue = fullestLaneQueue(profile, phase, queue);
+  const leadS = hold ? report.elapsedS : startupS;
+  const neededS = Math.ceil(leadS + laneQueue * headwayS);
+  return { greenTotalS: clamp(neededS), clearance: { laneQueue, headwayS, leadS, neededS } };
+}
+
+function propose(profile, report, phaseScores, queue) {
   const current = profile.phases.find(phase => phase.id === report.phaseId);
   const transitions = new Map(profile.transitions.filter(rule => rule.fromPhaseId === current.id)
     .map(rule => [rule.toPhaseId, rule]));
   const eligible = [];
   for (const phase of profile.phases) {
     const hold = phase.id === current.id;
-    const greenTotalS = Math.min(phase.maxGreenS, Math.max(phase.minGreenS, profile.targetGreenTotalS));
+    const { greenTotalS, clearance } = greenTime(profile, report, phase, hold, queue);
     const remainingGreenS = greenTotalS - (hold ? report.elapsedS : 0);
     if (remainingGreenS <= 0) continue;
     if (!hold && (report.elapsedS < current.minGreenS || !transitions.has(phase.id))) continue;
-    eligible.push({ phase, hold, greenTotalS, remainingGreenS, transition: transitions.get(phase.id) });
+    eligible.push({ phase, hold, greenTotalS, remainingGreenS, clearance, transition: transitions.get(phase.id) });
   }
   eligible.sort((left, right) => phaseScores[right.phase.id] - phaseScores[left.phase.id]
     || Number(right.hold) - Number(left.hold) || byId(left.phase.id, right.phase.id));
@@ -355,7 +391,7 @@ function advise(payload, chooseAdvice) {
   if (Object.values(scores).some(score => !isCount(score))) {
     return runFallback(payload, [invalid(`${OBS}/measurements`, "Tổng hàng chờ ngoài miền số nguyên an toàn.")], [], basis);
   }
-  const choice = chooseAdvice(profile, report, scores);
+  const choice = chooseAdvice(profile, report, scores, queue);
   // FR-W5-17 and 18: without an action or a duration the request ends at 4.2. Fallback is only for a choice rejected at 4.3.
   if (!choice) {
     const error = issue("NO_NORMAL_ACTION", `${PROFILE}/transitions`,
@@ -373,11 +409,14 @@ function advise(payload, chooseAdvice) {
       "Kiểm tra mục tiêu tổng xanh, chuyển tiếp cho phép và bản tin pha.");
     return runFallback(payload, [error], [attempt("normal", choice, false, error.message)], basis);
   }
-  const { phase } = choice;
-  const rationale = `${phase.id} đứng đầu trong các pha hợp lệ với ${scores[phase.id]} xe hàng chờ. Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây được giới hạn trong [${phase.minGreenS}, ${phase.maxGreenS}] giây. Khi bằng điểm, ưu tiên giữ pha hiện tại nếu còn hợp lệ.`;
+  const { phase, clearance } = choice;
+  const duration = clearance
+    ? `Làn đông nhất có ${clearance.laneQueue} xe: ${clearance.leadS} giây ${choice.hold ? "đã xanh" : "khởi động"} + ${clearance.laneQueue} × ${clearance.headwayS} giây = ${clearance.neededS} giây, được`
+    : `Tổng xanh mục tiêu ${profile.targetGreenTotalS} giây được`;
+  const rationale = `${phase.id} đứng đầu trong các pha hợp lệ với ${scores[phase.id]} xe hàng chờ. ${duration} giới hạn trong [${phase.minGreenS}, ${phase.maxGreenS}] giây. Khi bằng điểm, ưu tiên giữ pha hiện tại nếu còn hợp lệ.`;
   return {
     ...response(payload, "E1", "advice", [], adviceResult(profile, observation, report, choice,
-      { origin: "normal", phaseScores: scores, rationale }), basis),
+      { origin: "normal", phaseScores: scores, rationale, ...(clearance && { clearance }) }), basis),
     fallback: { status: "not_needed", reason: null },
     attempts: [attempt("normal", choice, true, rationale)],
   };

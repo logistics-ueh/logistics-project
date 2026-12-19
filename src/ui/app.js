@@ -17,6 +17,7 @@ const labels = {
   "e2-hop-le": "Đối chứng hợp lệ — 100 triệu", "e2-ngan-sach-50tr": "Ngân sách 50 triệu",
   "e2-lech-seed": "Đối chứng lệch seed",
   "e1-so-dem": "H2 chỉ có số đếm xe", "e1-dong-ho-mo-phong": "Mốc giờ theo đồng hồ mô phỏng",
+  "e1-theo-hang-cho": "Thời lượng theo số xe — 4 hướng",
   "e2-nhieu-nut": "4 nút, có xe hàng — 200 triệu", "e2-thieu-doi-chung": "4 nút, nút D thiếu đối chứng",
 };
 const kind = { assumed: "Dữ liệu giả định", simulated: "Dữ liệu mô phỏng", observed: "Dữ liệu quan sát" };
@@ -273,6 +274,7 @@ function outcomeHtml(view, outcome, payload) {
       ${definitions([["Pha đã báo cáo", result.currentPhaseId], ["Đã xanh", `${num(result.elapsedS)} giây`],
         ...(result.origin === "fallback" ? [["Chương trình dự phòng", result.fallbackProgramId]] : [
           ["Điểm hàng chờ", Object.entries(result.phaseScores).map(([id, count]) => `${id} = ${num(count)} xe`).join(", ")],
+          ...(result.clearance ? [["Cách tính thời lượng", `${num(result.clearance.leadS)} + ${num(result.clearance.laneQueue)} xe × ${num(result.clearance.headwayS)} = ${num(result.clearance.neededS)} giây`]] : []),
           ["Lệch mốc", `${num(Math.abs(result.quality.observationAgeS - result.quality.phaseReportAgeS))} giây`]])])}
       ${result.origin === "fallback" ? `<p>Không dùng phương án thường vì:</p><div class="result-error">${errorsHtml(result.fallbackReasons)}</div>` : ""}${evidence}`;
   } else {
@@ -418,7 +420,8 @@ function render(moveFocus = false) {
     const e1Cards = [
       ["Hồ sơ", data.profile?.id, `Phiên bản ${data.profile?.source?.version ?? "—"}`, "document"],
       ["Giao lộ", data.profile?.nodeId, `${list(data.profile?.directionIds).length} hướng trong cấu hình`, "map"],
-      ["Tổng xanh mục tiêu", `${num(data.profile?.targetGreenTotalS)} giây`, "Tham số hồ sơ", "clock"],
+      data.profile?.greenRule ? ["Thời lượng xanh", "Theo hàng chờ", `${num(data.profile.greenRule.headwayS)} giây mỗi xe, khởi động ${num(data.profile.greenRule.startupS)} giây`, "clock"]
+        : ["Tổng xanh mục tiêu", `${num(data.profile?.targetGreenTotalS)} giây`, "Tham số hồ sơ", "clock"],
     ];
     const candidateCards = [
       ["Hồ sơ mạng", data.network?.id, `Phiên bản ${data.network?.source?.version ?? "—"}`, "network"],
@@ -587,7 +590,8 @@ app.addEventListener("click", async event => {
   if (action === "warnings" && outcome?.errors.length) openDetail("Cảnh báo dữ liệu", errorsHtml(outcome.errors));
   if (action === "profile-detail") {
     const profile = input.profile ?? {};
-    openDetail("Cấu hình giao lộ", definitions([["Hồ sơ", profile.id], ["Giới hạn độ tươi", `${num(profile.freshnessLimitS)} giây`]])
+    openDetail("Cấu hình giao lộ", definitions([["Hồ sơ", profile.id], ["Giới hạn độ tươi", `${num(profile.freshnessLimitS)} giây`],
+      ["Thời lượng xanh", profile.greenRule ? `Theo hàng chờ, ${num(profile.greenRule.headwayS)} giây mỗi xe ở làn đông nhất, khởi động ${num(profile.greenRule.startupS)} giây` : `Mục tiêu cố định ${num(profile.targetGreenTotalS)} giây`]])
       + table(["Pha đi", "Pha đến", "Vàng"], list(profile.transitions).map(row =>
         [show(row?.fromPhaseId), show(row?.toPhaseId), `${num(row?.yellowS)} giây`]))
       + (profile.fallback ? `<h3>Dự phòng ${show(profile.fallback.id)}</h3>` + table(["Pha", "Tổng xanh"], list(profile.fallback.steps).map(step =>

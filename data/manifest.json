@@ -146,6 +146,20 @@
       }
     },
     {
+      "caseId": "e1-theo-hang-cho",
+      "role": "E1",
+      "file": "e1-theo-hang-cho.json",
+      "expected": {
+        "status": "ok",
+        "result": {
+          "action": "hold",
+          "targetPhaseId": "P1",
+          "greenTotalS": 32,
+          "remainingGreenS": 20
+        }
+      }
+    },
+    {
       "caseId": "e1-dong-ho-mo-phong",
       "role": "E1",
       "file": "e1-dong-ho-mo-phong.json",

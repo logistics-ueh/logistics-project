@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "caseId": "e1-theo-hang-cho",
+  "role": "E1",
+  "provenance": {
+    "kind": "assumed",
+    "reference": "Ca mẫu giả định, thời lượng xanh tính theo hàng chờ, nhóm tự đặt",
+    "version": "1"
+  },
+  "input": {
+    "requestId": "O4",
+    "profile": {
+      "id": "HS4",
+      "nodeId": "C",
+      "source": {
+        "kind": "assumed",
+        "reference": "Hồ sơ giả định HS4 tại nút C; 2 giây mỗi xe và 2 giây khởi động là giả định demo",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:01:00+07:00"
+      },
+      "freshnessLimitS": 30,
+      "maxPhaseSkewS": 2,
+      "targetGreenTotalS": 25,
+      "directionIds": [
+        "H1",
+        "H2",
+        "H3",
+        "H4"
+      ],
+      "lanes": [
+        {
+          "id": "L1",
+          "directionIds": [
+            "H1"
+          ]
+        },
+        {
+          "id": "L2",
+          "directionIds": [
+            "H2"
+          ]
+        },
+        {
+          "id": "L3",
+          "directionIds": [
+            "H3"
+          ]
+        },
+        {
+          "id": "L4",
+          "directionIds": [
+            "H4"
+          ]
+        }
+      ],
+      "phases": [
+        {
+          "id": "P1",
+          "minGreenS": 10,
+          "maxGreenS": 40,
+          "directionIds": [
+            "H1",
+            "H2"
+          ]
+        },
+        {
+          "id": "P2",
+          "minGreenS": 10,
+          "maxGreenS": 40,
+          "directionIds": [
+            "H3",
+            "H4"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "fromPhaseId": "P1",
+          "toPhaseId": "P2",
+          "yellowS": 3
+        },
+        {
+          "fromPhaseId": "P2",
+          "toPhaseId": "P1",
+          "yellowS": 3
+        }
+      ],
+      "greenRule": {
+        "type": "queue_clearance",
+        "headwayS": 2,
+        "startupS": 2
+      }
+    },
+    "observation": {
+      "id": "QS4",
+      "profileId": "HS4",
+      "profileVersion": "1",
+      "nodeId": "C",
+      "phaseReportId": "AP4",
+      "measuredAt": "2026-12-03T08:05:00+07:00",
+      "evaluatedAt": "2026-12-03T08:05:03+07:00",
+      "source": {
+        "kind": "assumed",
+        "reference": "Phiếu đếm mẫu QS4",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      },
+      "measurements": [
+        {
+          "directionId": "H1",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 10,
+          "status": "measured"
+        },
+        {
+          "directionId": "H2",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 8,
+          "status": "measured"
+        },
+        {
+          "directionId": "H3",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 3,
+          "status": "measured"
+        },
+        {
+          "directionId": "H4",
+          "metric": "queue",
+          "unit": "vehicle",
+          "definition": "stopped_at_lane_end",
+          "value": 2,
+          "status": "measured"
+        }
+      ]
+    },
+    "phaseReport": {
+      "id": "AP4",
+      "profileId": "HS4",
+      "profileVersion": "1",
+      "nodeId": "C",
+      "phaseId": "P1",
+      "state": "green",
+      "elapsedS": 12,
+      "observedAt": "2026-12-03T08:05:00+07:00",
+      "source": {
+        "kind": "assumed",
+        "reference": "Bản tin pha mẫu AP4",
+        "version": "1",
+        "recordedAt": "2026-12-03T08:05:00+07:00"
+      }
+    }
+  }
+}

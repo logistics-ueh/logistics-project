@@ -7,6 +7,7 @@ import { runE1 } from "../src/flows/e1.js";
 const load = async name => JSON.parse(await readFile(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
 const fallbackCase = await load("e1-du-phong");
 const candidateCase = await load("e1-ung-vien");
+const queueCase = await load("e1-theo-hang-cho");
 
 function runWith(source, change) {
   const payload = structuredClone(source);
@@ -31,6 +32,36 @@ test("E1 uses the declared fallback once when the queue is unusable", () => {
 });
 
 const measured = input => Object.assign(input.observation.measurements[1], { value: 0, status: "measured" });
+
+test("a queue rule turns the fullest lane into green seconds within the phase limits", () => {
+  const advise = (queues, elapsedS, edit = () => {}) => runWith(queueCase, input => {
+    input.observation.measurements.forEach((row, index) => { row.value = queues[index]; });
+    input.phaseReport.elapsedS = elapsedS;
+    edit(input);
+  });
+  const summary = ({ result }) => [result.action, result.targetPhaseId, result.greenTotalS, result.remainingGreenS];
+  for (const [queues, elapsedS, expected] of [
+    [[10, 8, 3, 2], 12, ["hold", "P1", 32, 20]],
+    [[4, 3, 1, 0], 12, ["hold", "P1", 20, 8]],
+    [[80, 8, 3, 2], 12, ["hold", "P1", 40, 28]],
+    [[80, 0, 0, 0], 30, ["hold", "P1", 40, 10]],
+    [[1, 0, 9, 6], 12, ["change", "P2", 20, 20]],
+    [[80, 0, 3, 0], 40, ["change", "P2", 10, 10]],
+    [[2, 0, 9, 6], 5, ["hold", "P1", 10, 5]],
+    [[0, 0, 0, 0], 12, ["hold", "P1", 25, 13]],
+  ]) assert.deepEqual(summary(advise(queues, elapsedS)), expected, `${queues} after ${elapsedS}`);
+
+  // Two lanes share the same direction, so each holds half of its queue.
+  const twoLanes = advise([10, 0, 0, 0], 12, input => { input.profile.lanes.push({ id: "L5", directionIds: ["H1"] }); });
+  assert.deepEqual([twoLanes.result.greenTotalS, twoLanes.result.clearance.laneQueue], [22, 5]);
+
+  for (const edit of [
+    input => { input.profile.greenRule.headwayS = 0; },
+    input => { input.profile.greenRule.type = "other"; },
+    input => { input.profile.lanes.pop(); },
+    input => { delete input.profile.lanes; },
+  ]) assert.equal(advise([10, 8, 3, 2], 12, edit).status, "blocked");
+});
 
 test("E1 ends at 4.2 without trying the fallback when no normal action exists", () => {
   const stop = input => {
