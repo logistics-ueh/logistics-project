@@ -112,6 +112,22 @@ test("a published candidate set keeps its reasons and can be used by E2", async 
   changed.input.candidateSet.source.version = "2";
   await e1.send("/api/e1/candidates", changed);
   assert.deepEqual((await e2.validity(saved.reportId)).changes.map(change => change.component), ["candidateSet", "configuration"]);
+
+  // E2 may come first. E1 must still publish the set, and a different network for a published set is still refused.
+  const other = await startServer(t);
+  const [firstE1, firstE2] = [await other.login("e1.test"), await other.login("e2.test")];
+  const early = await firstE2.send("/api/e2/plans", await load("e2-nhieu-nut"));
+  await firstE1.send("/api/e1/candidates", payload);
+  await firstE1.send("/api/e1/candidates", payload);
+  assert.deepEqual((await other.database.query("SELECT ma_ban_hs, pham_vi, (SELECT count(*)::int FROM nut_trong_tap n WHERE n.ma_ban_tap=t.ma_ban_tap) AS nodes FROM tap_ung_vien t WHERE ma_ban_tap='UT3@1'")).rows,
+    [{ ma_ban_hs: "MANG3@1", pham_vi: "KHU-MAU", nodes: 6 }]);
+  assert.equal((await firstE2.validity(early.reportId)).status, "current");
+  const renamed = structuredClone(payload);
+  renamed.input.network.id = renamed.input.scope.networkId = "MANG9";
+  assert.notEqual((await firstE1.post("/api/e1/candidates", renamed)).status, 500);
+  assert.equal((await other.database.query("SELECT ma_ban_hs FROM tap_ung_vien WHERE ma_ban_tap='UT3@1'")).rows[0].ma_ban_hs, "MANG3@1");
+  await firstE1.send("/api/e1/candidates", changed);
+  assert.equal((await firstE2.validity(early.reportId)).status, "outdated");
 });
 
 test("group runs decide the plan, are exported and mark older plans when they change", async t => {
@@ -232,6 +248,13 @@ test("counts and other clocks are kept without being mixed into the queue rule",
 
 test("blocked requests keep their evidence in D3 to D7", async t => {
   const { database, login } = await startServer(t);
+  const planner = await login("e2.other");
+  const malformed = await load("e2-nhieu-nut");
+  malformed.input.groupTrials[0].trial.upgrades = "bad";
+  malformed.input.groupTrials[1].trial.upgrades = [null];
+  const unusable = await planner.send("/api/e2/plans", malformed);
+  assert.equal(unusable.status, "blocked");
+  assert.equal((await planner.report(unusable.reportId)).report.ma_b_cao, unusable.reportId);
   const e1 = await login("e1.test");
   const e2 = await login("e2.test");
   const foreign = await load("e1-hop-le");

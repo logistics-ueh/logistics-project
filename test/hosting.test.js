@@ -37,12 +37,18 @@ test("behind a proxy, failed sign-ins only block the visitor that made them", as
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const attempt = async address => (await fetch(`${origin}/api/auth/login`, {
+  const attempt = async (address, username = "nobody") => (await fetch(`${origin}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json", origin, "x-forwarded-for": `${address}, 10.0.0.1` },
-    body: JSON.stringify({ username: "nobody", password: "wrong" }),
+    body: JSON.stringify({ username, password: "wrong" }),
   })).status;
   for (let i = 0; i < 5; i++) assert.equal(await attempt("203.0.113.1"), 401);
   assert.equal(await attempt("203.0.113.1"), 429);
+  assert.equal(await attempt("203.0.113.1", " NoBody "), 429);
   assert.equal(await attempt("203.0.113.2"), 401);
+  assert.equal(await attempt("203.0.113.1", "e2.demo"), 401, "another account on the same Wi-Fi can still sign in");
+
+  const empty = await fetch(`${origin}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json", origin }, body: "null" });
+  assert.equal(empty.status, 400);
+  assert.equal((await fetch(`${origin}/%E0%A4%A`)).status, 400);
 });

@@ -1,5 +1,5 @@
 import {
-  byId, invalid, isCount, isNonnegative, isRecord, isText, issue, response, timeMs, validateEnvelope, validateSource,
+  byId, invalid, isCount, isNonnegative, isRecord, isStoredInteger, isText, issue, response, timeMs, validateEnvelope, validateSource,
 } from "./common.js";
 
 const PROFILE = "/input/profile";
@@ -12,8 +12,8 @@ function uniqueIds(values) {
 
 function validateProfile(profile, errors) {
   for (const key of ["freshnessLimitS", "targetGreenTotalS"]) {
-    if (!isNonnegative(profile[key]) || profile[key] === 0) {
-      errors.push(invalid(`${PROFILE}/${key}`, "Cấu hình phải có số giây lớn hơn 0."));
+    if (!isStoredInteger(profile[key]) || profile[key] === 0) {
+      errors.push(invalid(`${PROFILE}/${key}`, "Cấu hình phải có số giây nguyên lớn hơn 0."));
     }
   }
   if (!isNonnegative(profile.maxPhaseSkewS)) {
@@ -53,8 +53,8 @@ function validateProfile(profile, errors) {
         continue;
       }
       phases.add(phase.id);
-      if (!isNonnegative(phase.minGreenS) || !isNonnegative(phase.maxGreenS) || phase.maxGreenS === 0 || phase.minGreenS > phase.maxGreenS) {
-        errors.push(invalid(path, `Giới hạn xanh của ${phase.id} thiếu hoặc sai.`, "Khai minGreenS và maxGreenS hợp lệ, với min ≤ max."));
+      if (!isStoredInteger(phase.minGreenS) || !isStoredInteger(phase.maxGreenS) || phase.maxGreenS === 0 || phase.minGreenS > phase.maxGreenS) {
+        errors.push(invalid(path, `Giới hạn xanh của ${phase.id} thiếu hoặc sai.`, "Khai minGreenS và maxGreenS là số giây nguyên, với min ≤ max."));
       }
       if (!uniqueIds(phase.directionIds) || !phase.directionIds.every(id => directions.has(id))) {
         errors.push(invalid(`${path}/directionIds`, `Hướng phục vụ của ${phase.id} thiếu, trùng hoặc ngoài cấu hình.`));
@@ -68,8 +68,8 @@ function validateProfile(profile, errors) {
     for (const [index, transition] of profile.transitions.entries()) {
       const path = `${PROFILE}/transitions/${index}`;
       if (!isRecord(transition) || !phases.has(transition.fromPhaseId) || !phases.has(transition.toPhaseId)
-        || transition.fromPhaseId === transition.toPhaseId || !isNonnegative(transition.yellowS)) {
-        errors.push(invalid(path, "Chuyển pha phải nối hai pha khác nhau trong cấu hình và có thời gian vàng hợp lệ."));
+        || transition.fromPhaseId === transition.toPhaseId || !isStoredInteger(transition.yellowS)) {
+        errors.push(invalid(path, "Chuyển pha phải nối hai pha khác nhau trong cấu hình và có thời gian vàng là số giây nguyên."));
         continue;
       }
       const pair = JSON.stringify([transition.fromPhaseId, transition.toPhaseId]);
@@ -107,7 +107,7 @@ function validateFallback(profile, errors) {
   const phaseIds = new Set(Array.isArray(profile.phases) ? profile.phases.map(phase => phase?.id) : []);
   const seen = new Set();
   for (const [index, step] of fallback.steps.entries()) {
-    if (!isRecord(step) || !phaseIds.has(step.phaseId) || seen.has(step.phaseId) || !isCount(step.greenTotalS) || step.greenTotalS === 0) {
+    if (!isRecord(step) || !phaseIds.has(step.phaseId) || seen.has(step.phaseId) || !isStoredInteger(step.greenTotalS) || step.greenTotalS === 0) {
       errors.push(invalid(`${path}/steps/${index}`, "Mỗi bước dự phòng cần một pha riêng có trong hồ sơ và tổng xanh là số giây nguyên dương."));
     } else seen.add(step.phaseId);
   }
@@ -250,12 +250,14 @@ function fullestLaneQueue(profile, phase, queue) {
 
 function greenTime(profile, report, phase, hold, queue) {
   const clamp = seconds => Math.min(phase.maxGreenS, Math.max(phase.minGreenS, seconds));
-  // With no vehicle waiting anywhere there is nothing to clear, so the declared target applies.
-  if (!byQueue(profile) || [...queue.values()].every(value => value === 0)) return { greenTotalS: clamp(profile.targetGreenTotalS), clearance: null };
+  // With no vehicle waiting for any phase there is nothing to clear, so the declared target applies.
+  const served = profile.phases.flatMap(row => row.directionIds);
+  if (!byQueue(profile) || served.every(id => queue.get(id) === 0)) return { greenTotalS: clamp(profile.targetGreenTotalS), clearance: null };
   const { headwayS, startupS } = profile.greenRule;
   const laneQueue = fullestLaneQueue(profile, phase, queue);
   const leadS = hold ? report.elapsedS : startupS;
-  const neededS = Math.ceil(leadS + laneQueue * headwayS);
+  // Rounding first keeps 50 × 1.1 at 55 rather than 55.00000000000001, which would add a second.
+  const neededS = Math.ceil(Number((leadS + laneQueue * headwayS).toFixed(6)));
   return { greenTotalS: clamp(neededS), clearance: { laneQueue, headwayS, leadS, neededS } };
 }
 

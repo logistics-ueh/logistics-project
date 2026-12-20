@@ -63,6 +63,12 @@ test("E2 reports unknown freight benefit when a complete freight comparison is a
   assert.equal(output.status, "ok");
   assert.equal(output.result.benefits[0].freightBenefitVehicleS, null);
   assert.equal(output.result.benefits[0].freightStatus, "incomplete");
+
+  const different = threeCandidatePayload();
+  Object.assign(different.input.candidates[0].trial.metrics.freight, { expected: 3, departed: 3, arrived: 3 });
+  const compared = runE2(different).result.benefits;
+  assert.deepEqual(compared.map(row => row.freightStatus), ["incomplete", "available", "available"]);
+  assert.equal(compared[0].freightBenefitVehicleS, null);
 });
 
 test("E2 rejects a nonnumeric source version before storing versioned data", () => {
@@ -140,6 +146,10 @@ test("E2 blocks a plan when a group run is missing, duplicated or describes othe
 });
 
 test("E2 averages benefits over the declared number of seeds", () => {
+  // A run without seedCount is one seed, so writing 1 on only one side is the same condition.
+  const oneSeed = structuredClone(sourcePayload);
+  oneSeed.input.candidates[0].trial.conditions.seedCount = 1;
+  assert.equal(runE2(oneSeed).status, "ok");
   const payload = threeCandidatePayload();
   const single = runE2(payload).result;
   const { input } = payload;

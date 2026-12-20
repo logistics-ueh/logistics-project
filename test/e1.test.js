@@ -63,6 +63,28 @@ test("a queue rule turns the fullest lane into green seconds within the phase li
     input => { input.profile.lanes.pop(); },
     input => { delete input.profile.lanes; },
   ]) assert.equal(advise([10, 8, 3, 2], 12, edit).status, "blocked");
+
+  // A binary rounding error must not add a second, and an empty road keeps the target even if an unserved direction waits.
+  const exact = runWith(queueCase, input => {
+    Object.assign(input.profile.greenRule, { headwayS: 1.1, startupS: 0 });
+    input.profile.phases[0].maxGreenS = 100;
+    input.phaseReport.phaseId = "P2";
+    for (const row of input.observation.measurements) row.value = row.directionId === "H1" ? 50 : 0;
+  });
+  assert.deepEqual([exact.result.targetPhaseId, exact.result.greenTotalS], ["P1", 55]);
+  const unserved = runWith(queueCase, input => {
+    input.profile.phases[1].directionIds = ["H3"];
+    for (const row of input.observation.measurements) row.value = row.directionId === "H4" ? 5 : 0;
+  });
+  assert.deepEqual([unserved.result.targetPhaseId, unserved.result.greenTotalS], ["P1", 25]);
+
+  // The database keeps whole seconds, so fractions are explained instead of failing later.
+  for (const change of [profile => { profile.targetGreenTotalS = 25.5; }, profile => { profile.phases[0].minGreenS = 9.5; },
+    profile => { profile.transitions[0].yellowS = 2.5; }, profile => { profile.source.version = "9999999999"; }]) {
+    const output = runWith(queueCase, input => change(input.profile));
+    assert.equal(output.status, "blocked");
+    assert.equal(output.errors[0].code, "INVALID_INPUT");
+  }
 });
 
 test("E1 ends at 4.2 without trying the fallback when no normal action exists", () => {

@@ -78,21 +78,25 @@ function clearSessionCookie() {
   return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSecure ? "; Secure" : ""}`;
 }
 
-function rateLimitKey(request) {
+function rateLimitKey(request, username) {
   // Behind a hosting proxy every visitor shares one socket address, so failures would lock out everyone.
   const forwarded = trustProxy && request.headers["x-forwarded-for"]?.split(",")[0].trim();
-  return forwarded || request.socket.remoteAddress || "unknown";
+  // The account is part of the key, so people on one Wi-Fi do not lock each other out.
+  const account = typeof username === "string" ? username.trim().toLowerCase().slice(0, 64) : "";
+  return `${forwarded || request.socket.remoteAddress || "unknown"} ${account}`;
 }
 
-function allowLoginAttempt(request, now = Date.now()) {
-  const key = rateLimitKey(request);
-  const recent = (loginFailures.get(key) ?? []).filter(time => now - time < 15 * 60 * 1000);
-  loginFailures.set(key, recent);
-  return recent.length < 5;
+function allowLoginAttempt(request, username, now = Date.now()) {
+  for (const [key, times] of loginFailures) {
+    const recent = times.filter(time => now - time < 15 * 60 * 1000);
+    if (recent.length) loginFailures.set(key, recent);
+    else loginFailures.delete(key);
+  }
+  return (loginFailures.get(rateLimitKey(request, username)) ?? []).length < 5;
 }
 
-function recordLoginFailure(request, now = Date.now()) {
-  const key = rateLimitKey(request);
+function recordLoginFailure(request, username, now = Date.now()) {
+  const key = rateLimitKey(request, username);
   const recent = loginFailures.get(key) ?? [];
   recent.push(now);
   loginFailures.set(key, recent);
@@ -131,7 +135,9 @@ function reportForRole(row, user) {
 }
 
 async function handleApi(request, response, database, url) {
-  const pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); }
+  catch { throw fail(400,"INVALID_URL","The address is not valid."); }
 
   if (pathname === "/api/health" && request.method === "GET") {
     await database.query("SELECT 1");
@@ -140,14 +146,15 @@ async function handleApi(request, response, database, url) {
 
   if (pathname === "/api/auth/login" && request.method === "POST") {
     validateRequestOrigin(request);
-    if (!allowLoginAttempt(request)) throw fail(429,"LOGIN_RATE_LIMIT","Too many sign-in attempts. Try again later.");
     const body=await readJson(request);
+    if (!body || typeof body !== "object") throw fail(400,"INVALID_REQUEST","Sign-in needs a username and password.");
+    if (!allowLoginAttempt(request,body.username)) throw fail(429,"LOGIN_RATE_LIMIT","Too many sign-in attempts. Try again later.");
     const result=await authenticate(database,body.username,body.password);
     if (!result) {
-      recordLoginFailure(request);
+      recordLoginFailure(request,body.username);
       throw fail(401,"LOGIN_FAILED","Username or password is invalid.");
     }
-    loginFailures.delete(rateLimitKey(request));
+    loginFailures.delete(rateLimitKey(request,body.username));
     return sendJson(response,200,{user:result.user,csrfToken:result.csrfToken,expiresAt:result.expiresAt},{"set-cookie":setSessionCookie(result.sessionToken)});
   }
 

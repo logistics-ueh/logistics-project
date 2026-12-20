@@ -179,12 +179,14 @@ async function saveCandidateSet(db, requestId, input, result) {
   const setRowId = `${candidateSet.id}@${version(candidateSet.source)}`;
   // Same fingerprint as saveComparison, so E2 can refer to a set published here.
   const setHash = contentHash({ nodeIds: [...result.eligibleNodeIds].sort(), source: candidateSet.source });
+  // E2 may have saved the same set first, with a placeholder network. The real network then replaces the placeholder.
   const savedSet = await db.query(
     `INSERT INTO tap_ung_vien(ma_ban_tap,ma_ban_hs,ma_yc,ma_tap,phien_ban,noi_dung_hash,pham_vi,tieu_chi,luc_lap)
      VALUES($1,$2,$3,$4,$5,$6,$7,'existing_signals',now())
-     ON CONFLICT (ma_ban_tap) DO UPDATE SET noi_dung_hash=tap_ung_vien.noi_dung_hash
+     ON CONFLICT (ma_ban_tap) DO UPDATE SET ma_ban_hs=EXCLUDED.ma_ban_hs, pham_vi=EXCLUDED.pham_vi, tieu_chi=EXCLUDED.tieu_chi
        WHERE tap_ung_vien.noi_dung_hash=EXCLUDED.noi_dung_hash
-         AND tap_ung_vien.ma_ban_hs=EXCLUDED.ma_ban_hs AND tap_ung_vien.pham_vi=EXCLUDED.pham_vi
+         AND ((tap_ung_vien.ma_ban_hs=EXCLUDED.ma_ban_hs AND tap_ung_vien.pham_vi=EXCLUDED.pham_vi)
+           OR EXISTS (SELECT 1 FROM ho_so h WHERE h.ma_ban_hs=tap_ung_vien.ma_ban_hs AND h.trang_thai='reference_only'))
      RETURNING ma_ban_tap`,
     [setRowId,networkRowId,requestId,candidateSet.id,version(candidateSet.source),setHash,result.areaId]);
   if (!savedSet.rowCount) throw immutableVersionConflict("D2 candidate set version");

@@ -48,6 +48,7 @@ function observationTable(report, { input, provenance }) {
 }
 
 function comparisonTable(report, { input, provenance }, output) {
+  const upgrades = run => Array.isArray(run.upgrades) ? run.upgrades : null;
   const runs = [input.baseline, ...list(input.candidates).map(candidate => candidate?.trial), ...list(input.groupTrials).map(group => group?.trial)].filter(run => run?.source && run.conditions && run.metrics);
   if (!input.baseline?.source || !runs.length) return null;
   const readiness = new Map(list(output.readiness).map(row => [row.nodeId, row]));
@@ -55,8 +56,8 @@ function comparisonTable(report, { input, provenance }, output) {
     ...runs.flatMap(run => Object.entries(groupNames).flatMap(([key, group]) => {
       const metrics = key === "all" ? run.metrics : run.metrics.freight;
       const pair = readiness.get(run.upgradedNodeId);
-      return metrics ? [[report.ma_b_cao,input.requestId,input.contextId,input.candidateSetId,run.id,run === input.baseline ? "Mốc" : run.upgrades ? "Thử cả nhóm" : "Thử",
-        run.upgrades ? run.upgrades.map(row => row.nodeId).join(" + ") : run.upgradedNodeId,run.upgrades ? run.upgrades.map(row => row.packageId).join(" + ") : run.packageId,
+      return metrics ? [[report.ma_b_cao,input.requestId,input.contextId,input.candidateSetId,run.id,run === input.baseline ? "Mốc" : upgrades(run) ? "Thử cả nhóm" : "Thử",
+        upgrades(run) ? upgrades(run).map(row => row?.nodeId).join(" + ") : run.upgradedNodeId,upgrades(run) ? upgrades(run).map(row => row?.packageId).join(" + ") : run.packageId,
         group,metrics.expected,metrics.arrived,metrics.totalTimeLossVehicleS,run.conditions.networkId,run.conditions.baseConfigId,run.conditions.demandId,run.conditions.seed,
         `${run.conditions.startS}-${run.conditions.endS} s`,run.conditions.metricDefinition,run.source.reference,run.source.version,provenance?.kind,
         pair ? (pair.status === "ready" ? "Đủ điều kiện" : "Chưa đủ điều kiện") : "",pair?.reason,seedCountOf(run)]] : [];

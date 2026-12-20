@@ -2,6 +2,8 @@ export const isRecord = value => value !== null && typeof value === "object" && 
 export const isText = value => typeof value === "string" && value.trim().length > 0;
 export const isNonnegative = value => Number.isFinite(value) && value >= 0;
 export const isCount = value => Number.isSafeInteger(value) && value >= 0;
+// Whole numbers that fit the database integer columns.
+export const isStoredInteger = value => isCount(value) && value < 2 ** 31;
 export const byId = (left, right) => left < right ? -1 : Number(left > right);
 
 export function issue(code, path, message, missingOrFix) {
@@ -32,7 +34,7 @@ function provenanceRecord(value, recordTime) {
 export function validateSource(source, path, errors) {
   if (!provenanceRecord(source, true)) {
     errors.push(invalid(path, "Thiếu hoặc sai thông tin nguồn.", "Ghi loại dữ liệu, tham chiếu, phiên bản và thời điểm ISO có độ lệch UTC."));
-  } else if (!/^\d+$/.test(source.version) || !Number.isSafeInteger(Number(source.version)) || Number(source.version) < 1) {
+  } else if (!/^\d+$/.test(source.version) || !isStoredInteger(Number(source.version)) || Number(source.version) < 1) {
     errors.push(invalid(`${path}/version`, "Phiên bản của một nguồn dữ liệu cần là số nguyên dương.",
       "Dùng phiên bản số nguyên tăng dần cho từng hồ sơ, tập ứng viên hoặc lần chạy."));
   }

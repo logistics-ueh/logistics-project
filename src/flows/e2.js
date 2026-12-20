@@ -127,7 +127,8 @@ function validateRun(run, path, input, errors) {
 
 function compareRuns(baseline, trial, path, errors) {
   for (const [key, label] of Object.entries(CONDITION_TEXT)) {
-    if (baseline.conditions[key] !== trial.conditions[key]) {
+    const same = key === "seedCount" ? seedCountOf(baseline) === seedCountOf(trial) : baseline.conditions[key] === trial.conditions[key];
+    if (!same) {
       const fix = key === "seed" ? `Nạp lần nâng cấp có cùng seed ${baseline.conditions.seed} với ${baseline.id}.`
         : `Nạp lần nâng cấp có cùng ${label} với ${baseline.id}.`;
       errors.push(issue("CONDITION_MISMATCH", `${path}/conditions/${key}`, `Hai lần chạy khác ${label}.`, fix));
@@ -270,7 +271,8 @@ export function calculateBenefits(input) {
   return input.candidates.map(({ nodeId, packageId, trial }) => {
     const baselineFreight = baseline.metrics.freight;
     const trialFreight = trial.metrics.freight;
-    const freightAvailable = freightMetricsComplete(baselineFreight) && freightMetricsComplete(trialFreight);
+    const freightAvailable = freightMetricsComplete(baselineFreight) && freightMetricsComplete(trialFreight)
+      && baselineFreight.expected === trialFreight.expected;
     return {
       nodeId, packageId, baselineRunId: baseline.id, trialRunId: trial.id,
       benefitMilli: average(baselineMilli - toMilliVehicleSeconds(trial.metrics.totalTimeLossVehicleS)),

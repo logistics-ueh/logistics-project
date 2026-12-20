@@ -593,6 +593,10 @@ app.addEventListener("click", async event => {
   const apiRoutes = { "profile-check": "/api/e1/profile/check", advice: "/api/e1/advice", candidates: "/api/e1/candidates",
     "compare-check": "/api/e2/compare/check", benefit: "/api/e2/benefits", plan: "/api/e2/plans" };
   if (apiRoutes[action]) {
+    // An edit, a new sample or a second click makes this answer old. It must not replace the newer screen.
+    const run = state.run = {};
+    const isLatest = () => state.run === run && states[workspace] === state;
+    const drawResult = () => { if (active().route === route && document.querySelector("#result-panel")) updateResult(route, state, true); };
     const resultPanel = document.querySelector("#result-panel");
     resultPanel.innerHTML = '<div class="result-placeholder"><p>Đang xử lý và lưu báo cáo…</p></div>';
     try {
@@ -601,12 +605,16 @@ app.addEventListener("click", async event => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ payload }),
       });
-      state.result = { view, ...await response.json() };
-      updateResult(route, state, true);
+      const result = { view, ...await response.json() };
+      if (isLatest()) {
+        state.result = result;
+        drawResult();
+      }
       await refreshReportHistory();
     } catch (error) {
+      if (!isLatest()) return;
       state.result = { view, stage: "request-error", errors: [{ message: error.message, code: error.code ?? "REQUEST_FAILED", path: "", missingOrFix: "Kiểm tra trạng thái máy chủ và dữ liệu đang mở." }] };
-      updateResult(route, state, true);
+      drawResult();
       if (!currentAccount()) render(true);
     }
     return;
@@ -727,6 +735,7 @@ app.addEventListener("input", event => {
     document.querySelector(`#measure-state-${target.dataset.measure}`).innerHTML = measureState(item);
   }
   state.result = null;
+  state.run = null;
   updateResult(route, state);
 });
 
