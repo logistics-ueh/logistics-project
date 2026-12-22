@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { isCount, isNonnegative, isRecord, isText, response as flowResponse, timeMs, validateSource } from "../src/flows/common.js";
 import { runCandidates } from "../src/flows/candidates.js";
 import { runE1, timeBaseOf, validateE1Profile } from "../src/flows/e1.js";
-import { checkE2, evaluateE2, isVnd, runE2, validateE2 } from "../src/flows/e2.js";
+import { calculateBenefits, checkE2, evaluateE2, isVnd, runE2, validateE2 } from "../src/flows/e2.js";
 
 const id = (prefix = "") => prefix + randomUUID();
 const version = source => Number.parseInt(source?.version, 10) || 1;
@@ -39,6 +39,10 @@ const freightMetricsComplete = metrics => isRecord(metrics) && allMetricsComplet
 function eventValues({ requestId, stage, status, input, output }) {
   return [id("SK-"), requestId, stage, status, JSON.stringify(input), JSON.stringify(output)];
 }
+
+// Requests save the same nodes, packages and candidate sets, each in the order of its own file. Two of them could then
+// wait for each other in a circle, so they take turns from their first statement until they commit.
+const takeTurn = db => db.query("SELECT pg_advisory_xact_lock(20261222)");
 
 async function saveRequest(db, requestId, role, stage, payload, responseValue, userId) {
   const result = await db.query(
@@ -191,7 +195,9 @@ async function saveCandidateSet(db, requestId, input, result) {
     [setRowId,networkRowId,requestId,candidateSet.id,version(candidateSet.source),setHash,result.areaId]);
   if (!savedSet.rowCount) throw immutableVersionConflict("D2 candidate set version");
   for (const node of result.nodes) {
-    await db.query("INSERT INTO nut_trong_tap(ma_ban_tap,ma_nut,ket_luan,ly_do) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+    // Rows that E2 saved first have no reason yet.
+    await db.query(`INSERT INTO nut_trong_tap(ma_ban_tap,ma_nut,ket_luan,ly_do) VALUES($1,$2,$3,$4)
+      ON CONFLICT (ma_ban_tap,ma_nut) DO UPDATE SET ly_do=EXCLUDED.ly_do WHERE nut_trong_tap.ly_do IS NULL`,
       [setRowId,node.nodeId,node.eligible ? "candidate" : "excluded",node.reason]);
   }
   return setRowId;
@@ -261,7 +267,8 @@ async function persistPhaseAndObservation(db, requestId, input, profileRefs, qua
 
 async function saveRun(db, requestId, run, variant) {
   const runHash = createHash("sha256").update(JSON.stringify(run)).digest("hex").slice(0, 20);
-  const runId = `${run.id}@${requestId}@${runHash}`;
+  // The same run given as baseline and as trial is a fault of the file. Both copies are still kept as evidence.
+  const runId = `${run.id}@${requestId}@${runHash}${variant ? "" : "@baseline"}`;
   const node = variant ? run.upgradedNodeId : null;
   const packageId = variant ? run.packageId : null;
   if (variant && node && !await db.query("SELECT 1 FROM nut_giao WHERE ma_nut=$1", [node]).then(result => result.rowCount)) {
@@ -409,7 +416,10 @@ async function saveComparison(db, requestId, payload, output) {
 async function saveBenefits(db, requestId, input, output, comparison) {
   if (!comparison || !output.readiness) return null;
   const idSet = id("LI-");
-  const benefits = new Map((output.result?.benefits ?? []).map(benefit => [benefit.nodeId, benefit]));
+  // A blocked request has no result, but its ready nodes still have a benefit for each vehicle group.
+  const readyNodes = new Set(output.readiness.filter(row => row.status === "ready").map(row => row.nodeId));
+  const benefits = new Map(readyNodes.size ? calculateBenefits({ ...input, candidates: input.candidates.filter(row => readyNodes.has(row?.nodeId)) })
+    .map(benefit => [benefit.nodeId, benefit]) : []);
   const requested = output.readiness.filter(row => row.status !== "not_requested");
   await db.query(
     `INSERT INTO bo_loi_ich(ma_ban_li,ma_bc,ma_yc,ma_bo,phien_ban,luc_lap,trang_thai)
@@ -424,7 +434,8 @@ async function saveBenefits(db, requestId, input, output, comparison) {
       `INSERT INTO loi_ich_nut(ma_ban_li,ma_nut,ma_ban_dc,ma_goi,loi_ich_s,san_sang,ly_do) VALUES($1,$2,$3,$4,$5,$6,$7)`,
       [idSet,row.nodeId,comparison.comparisons.get(row.nodeId) ?? null,isText(packageId) ? packageId : null,row.benefitVehicleS,row.status,row.reason],
     );
-    const freightBenefit = benefits.get(row.nodeId)?.freightBenefitVehicleS ?? null;
+    const freightMilli = benefits.get(row.nodeId)?.freightBenefitMilli ?? null;
+    const freightBenefit = freightMilli === null ? null : freightMilli / 1000;
     if (row.status === "ready") for (const [vehicleGroup, value] of [["all_vehicles", row.benefitVehicleS], ["freight", freightBenefit]]) {
       await db.query(
         `INSERT INTO eupor_benefit_group_metrics(ma_ban_li,ma_nut,nhom_xe,loi_ich_s,trang_thai) VALUES($1,$2,$3,$4,$5)`,
@@ -550,6 +561,7 @@ export async function executeE1(db, user, stage, inputPayload) {
   } else output = runE1(payload);
 
   await db.transaction(async tx => {
+    await takeTurn(tx);
     output.versionNotices = await versionNotices(tx,requestId,payload.input);
     await saveRequest(tx,requestId,"E1",output.stage,payload,output,user.id);
     const configRefs = profileErrors.length === 0 ? await saveProfile(tx,requestId,payload.input.profile) : null;
@@ -591,6 +603,7 @@ export async function executeCandidates(db, user, inputPayload) {
   payload.input.requestId = requestId;
   const output = runCandidates(payload);
   await db.transaction(async tx => {
+    await takeTurn(tx);
     await saveRequest(tx,requestId,"E1",output.stage,payload,output,user.id);
     const candidateSetId = output.result ? await saveCandidateSet(tx,requestId,payload.input,output.result) : null;
     output.reportId = await saveReportAndEvent(tx,requestId,"E1",payload,output,"candidate_set",
@@ -610,6 +623,7 @@ export async function executeE2(db,user,stage,inputPayload) {
 
   let refs={};
   await db.transaction(async tx=>{
+    await takeTurn(tx);
     output.versionNotices=await versionNotices(tx,requestId,payload.input);
     await saveRequest(tx,requestId,"E2",output.stage,payload,output,user.id);
     const comparison=await saveComparison(tx,requestId,payload,output);

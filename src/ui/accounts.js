@@ -33,20 +33,31 @@ const serverMessages = {
   PAYLOAD_TOO_LARGE: "Dữ liệu gửi lên quá lớn.",
 };
 const defaultServerMessage = "Không thể thực hiện thao tác trên máy chủ.";
+// A free host needs up to a minute to wake up, so the limit is longer than that.
+const requestLimitMs = 90_000;
+let sessionEnded = () => {};
 const mutatingMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export function currentAccount() {
   return signedInAccount;
 }
 
+export function onSessionEnded(handler) {
+  sessionEnded = handler;
+}
+
 export async function apiRequest(url, options = {}) {
   const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers ?? {});
   if (mutatingMethods.has(method) && csrfToken) headers.set("x-csrf-token", csrfToken);
-  const response = await fetch(url, { ...options, method, headers, credentials: "same-origin" });
+  const response = await fetch(url, { ...options, method, headers, credentials: "same-origin", signal: AbortSignal.timeout(requestLimitMs) })
+    .catch(failure => {
+      throw new Error(failure.name === "TimeoutError" ? "Máy chủ chưa trả lời. Hãy thử lại." : "Không kết nối được máy chủ. Hãy thử lại.");
+    });
   if (response.status === 401) {
     signedInAccount = null;
     csrfToken = null;
+    sessionEnded(serverMessages.UNAUTHENTICATED);
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);

@@ -199,9 +199,11 @@ export function validateE2(payload, stage = "benefit") {
     return errors;
   }
   const scope = validateCandidateScope(input, errors);
+  // Counted from here, so a fault elsewhere in the request does not skip the comparison of the runs.
+  const beforeBaseline = errors.length;
   validateRun(input.baseline, BASELINE, input, errors);
   const baseline = input.baseline;
-  const baselineValid = errors.length === 0;
+  const baselineValid = errors.length === beforeBaseline;
   if (isRecord(baseline)) {
     for (const field of ["upgradedNodeId", "packageId"]) {
       if (baseline[field] !== null) errors.push(invalid(`${BASELINE}/${field}`, "Lần mốc dùng giá trị null cho nút và gói nâng cấp."));

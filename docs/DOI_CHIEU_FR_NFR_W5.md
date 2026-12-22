@@ -1,6 +1,6 @@
 # Đối chiếu 50 FR và 20 NFR theo W5
 
-Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026 và 20/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..50 và NFR-W5-01..20. Đây là kết quả tự kiểm tra trong lúc phát triển, chưa phải nghiệm thu của nhóm hoặc giảng viên.
+Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026, 20/12/2026 và 22/12/2026, trên nhánh backend. Bộ yêu cầu: FR-W5-01..50 và NFR-W5-01..20. Đây là kết quả tự kiểm tra trong lúc phát triển, chưa phải nghiệm thu của nhóm hoặc giảng viên.
 
 | | Đạt | Một phần | Chưa có | Tổng |
 |---|---|---|---|---|
@@ -13,7 +13,7 @@ Ngày kiểm tra: 15/12/2026, bổ sung 16/12/2026 và 20/12/2026, trên nhánh 
 
 SUMO chỉ dùng để chuẩn bị dữ liệu ngoại tuyến, không nằm trong phần mềm. Ca 4 nút dùng kết quả SUMO trên mạng đường, lượng xe và giá giả định. Các ca mẫu khác là số giả định.
 
-Kiểm thử tự động: 39/39 bài đạt ngày 20/12/2026.
+Kiểm thử tự động: 44/44 bài đạt ngày 22/12/2026.
 
 ## Yêu cầu chức năng
 
@@ -47,7 +47,7 @@ Kiểm thử tự động: 39/39 bài đạt ngày 20/12/2026.
 | FR-W5-26 | Kiểm tra đầy đủ tập xe và trạng thái lần chạy | Đạt | Chặn khi còn xe đang chạy, chưa vào, teleport, bị loại hoặc có cờ lỗi. |
 | FR-W5-27 | Công bố kết luận thẩm định đối chứng | Đạt | Lưu kết luận đạt hoặc không đạt của từng cặp vào D5 kèm lý do, đồng thời báo cho E2. |
 | FR-W5-28 | Tính lợi ích riêng từng giao lộ | Đạt | Tính mốc trừ biến thể theo giây-xe, giữ dấu âm. Hồ sơ gộp nhiều seed thì lấy trung bình một seed và hiện khoảng tin cậy nếu có. |
-| FR-W5-29 | Trình bày chỉ số riêng của nhóm xe hàng | Đạt | Tách nhóm xe hàng kèm số xe và giây-xe, đặt cạnh chỉ số toàn mạng. Hồ sơ có nhóm này nhưng thiếu chỉ số thì báo thiếu. Ca `e2-nhieu-nut` dùng số liệu giả định. |
+| FR-W5-29 | Trình bày chỉ số riêng của nhóm xe hàng | Đạt | Tách nhóm xe hàng kèm số xe và giây-xe, đặt cạnh chỉ số toàn mạng. Hồ sơ có nhóm này nhưng thiếu chỉ số thì báo thiếu. Ca `e2-nhieu-nut` dùng kết quả mô phỏng SUMO trên mạng đường, lượng xe và giá giả định. |
 | FR-W5-30 | Ghi mức sẵn sàng của mọi ứng viên | Đạt | Lưu D6 một dòng cho mỗi nút trong tập: lợi ích hoặc lý do thiếu, kèm độ phủ. Thử bằng ca `e2-thieu-doi-chung`. |
 | FR-W5-31 | Kiểm tra giá trọn gói nâng cấp | Đạt | Nhận giá nguyên từ 0 VND kèm nguồn, đúng nút và gói. Giá khai bằng đơn vị tiền khác bị chặn. |
 | FR-W5-32 | Kiểm tra ngân sách được khai báo | Đạt | Chặn ngân sách trống, âm, không nguyên hoặc khai bằng đơn vị tiền khác VND. |

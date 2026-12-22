@@ -412,3 +412,120 @@ test("a failed write in D3, D6, D8 or D9 and a failed CSV keep the saved data an
   assert.deepEqual((await receipts()).map(row => row.trang_thai), ["failed", "created"]);
   assert.deepEqual((await e2.report(reportId)).report.ban_chup_bang, original);
 });
+
+test("a wrong requested node does not hide a comparison run under other conditions", async t => {
+  const { database, login } = await startServer(t);
+  const payload = await load("e2-lech-seed");
+  payload.input.requestedNodeIds = ["A", "Z"];
+  const result = await (await login("e2.test")).send("/api/e2/benefits", payload);
+  assert.equal(result.status, "blocked");
+  assert.ok(result.errors.some(error => error.code === "CONDITION_MISMATCH"));
+  assert.notEqual(result.readiness.find(row => row.nodeId === "A").status, "ready");
+  const saved = (await database.query("SELECT ket_qua_dieu_kien, trang_thai FROM doi_chung WHERE phien_ban=2")).rows;
+  assert.deepEqual(saved, [{ ket_qua_dieu_kien: "failed", trang_thai: "rejected" }]);
+});
+
+test("an upgrade run pasted as the baseline is blocked with reasons, not a server error", async t => {
+  const { login } = await startServer(t);
+  const payload = await load("e2-hop-le");
+  payload.input.baseline = structuredClone(payload.input.candidates[0].trial);
+  const result = await (await login("e2.test")).send("/api/e2/plans", payload);
+  assert.equal(result.status, "blocked");
+  assert.ok(result.errors.some(error => error.path === "/input/baseline/upgradedNodeId"));
+});
+
+test("freight benefits of ready nodes are stored when another node is missing", async t => {
+  const { database, login } = await startServer(t);
+  const result = await (await login("e2.test")).send("/api/e2/benefits", await load("e2-thieu-doi-chung"));
+  assert.equal(result.status, "blocked");
+  const saved = (await database.query("SELECT ma_nut, loi_ich_s, trang_thai FROM eupor_benefit_group_metrics WHERE nhom_xe='freight' ORDER BY ma_nut")).rows;
+  assert.deepEqual(saved.map(row => [row.ma_nut, row.trang_thai]), [["A", "available"], ["B", "available"], ["C", "available"]]);
+  assert.ok(saved.every(row => Number.isFinite(Number.parseFloat(row.loi_ich_s))));
+});
+
+test("E1 adds its reasons to a candidate set that E2 saved first", async t => {
+  const { database, login } = await startServer(t);
+  await (await login("e2.test")).send("/api/e2/plans", await load("e2-nhieu-nut"));
+  await (await login("e1.test")).send("/api/e1/candidates", await load("e1-ung-vien"));
+  const rows = (await database.query("SELECT ma_nut FROM nut_trong_tap WHERE ma_ban_tap='UT3@1' AND ly_do IS NULL")).rows;
+  assert.deepEqual(rows, []);
+});
+
+// PGlite runs one transaction at a time, so a deadlock of the hosted PostgreSQL cannot happen here.
+// It needs two transactions that take the same two rows in opposite order, and that order can be read from the statements.
+async function recordTransactions(database) {
+  const keys = new Map();
+  for (const row of (await database.query(`SELECT c.relname AS name, a.attname AS field FROM pg_index i
+      JOIN pg_class c ON c.oid=i.indrelid JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=ANY(i.indkey) WHERE i.indisprimary`)).rows) {
+    keys.set(row.name, [...keys.get(row.name) ?? [], row.field]);
+  }
+  const lockOf = (sql, parameters) => {
+    const advisory = sql.match(/pg_advisory_xact_lock\((\d+)\)/);
+    if (advisory) return `advisory ${advisory[1]}`;
+    const insert = sql.match(/^\s*INSERT INTO (\w+)\s*\(([^)]*)\)\s*VALUES\s*\((.*)/s);
+    const value = token => /^\$\d+/.test(token) ? parameters[Number.parseInt(token.slice(1), 10) - 1] : token;
+    if (insert) {
+      const fields = insert[2].split(",").map(field => field.trim());
+      const tokens = insert[3].split(",").map(token => token.trim());
+      return `${insert[1]} ${keys.get(insert[1]).map(field => value(tokens[fields.indexOf(field)])).join("/")}`;
+    }
+    const select = sql.match(/FROM (\w+) WHERE \w+=\$1 FOR UPDATE/);
+    return select ? `${select[1]} ${parameters[0]}` : null;
+  };
+  const transactions = [];
+  const { transaction } = database;
+  database.transaction = work => transaction(tx => {
+    const locks = [];
+    transactions.push(locks);
+    return work({ ...tx, query: (sql, parameters = []) => {
+      const lock = lockOf(sql, parameters);
+      if (lock && !locks.includes(lock)) locks.push(lock);
+      return tx.query(sql, parameters);
+    } });
+  });
+  return transactions;
+}
+
+function oppositeOrder(first, second) {
+  // Whoever waits for the first lock holds nothing yet, so a shared first lock rules a circle out.
+  if (first[0] === second[0]) return null;
+  const shared = first.filter(lock => second.includes(lock));
+  for (const [index, held] of shared.entries()) {
+    const wanted = shared.slice(index + 1).find(lock => second.indexOf(lock) < second.indexOf(held));
+    if (wanted) return [held, wanted];
+  }
+  return null;
+}
+
+test("requests saved at the same time never lock shared rows in opposite order", async t => {
+  const { database, login } = await startServer(t);
+  const users = { E1: await login("e1.test"), E2: await login("e2.test") };
+  const transactions = await recordTransactions(database);
+  const names = [];
+  const save = async (role, url, name, payload) => {
+    const before = transactions.length;
+    await users[role].send(url, payload);
+    assert.equal(transactions.length, before + 1);
+    names.push(`${name} ${url}`);
+  };
+  for (const { file, role } of manifest.cases) {
+    const urls = role === "E2" ? ["/api/e2/compare/check", "/api/e2/benefits", "/api/e2/plans"]
+      : file.includes("ung-vien") ? ["/api/e1/candidates"] : ["/api/e1/profile/check", "/api/e1/advice"];
+    for (const url of urls) await save(role, url, file, await load(file.replace(".json", "")));
+  }
+  // The same nodes and packages, listed the other way round in a set of another network.
+  const reversed = await load("e2-nhieu-nut");
+  reversed.input.candidateSetId = reversed.input.candidateSet.id = "UT9";
+  reversed.input.candidateSet.nodeIds.reverse();
+  reversed.input.candidates.reverse();
+  for (const run of [reversed.input.baseline, ...reversed.input.candidates.map(row => row.trial), ...reversed.input.groupTrials.map(row => row.trial)]) {
+    run.conditions.networkId = "MANG9";
+  }
+  await save("E2", "/api/e2/plans", "reversed", reversed);
+  const circles = [];
+  for (const [index, first] of transactions.entries()) for (const [offset, second] of transactions.slice(index + 1).entries()) {
+    const pair = oppositeOrder(first, second);
+    if (pair) circles.push(`${names[index]} <> ${names[index + 1 + offset]}: ${pair.join(" / ")}`);
+  }
+  assert.deepEqual(circles, []);
+});

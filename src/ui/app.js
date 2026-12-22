@@ -2,7 +2,7 @@ import { runE1, validateE1Profile } from "../flows/e1.js";
 import { runCandidates } from "../flows/candidates.js";
 import { crossCheckText, seedCountOf, evaluateE2, runE2, validateE2 } from "../flows/e2.js";
 import { icon } from "./icons.js";
-import { areas, currentAccount, apiRequest, authenticate, endSession, loadReportHistory, loginForm, restoreSession, roleSections, profileDialog, wireProfileTabs } from "./accounts.js";
+import { areas, currentAccount, apiRequest, authenticate, endSession, loadReportHistory, loginForm, onSessionEnded, restoreSession, roleSections, profileDialog, wireProfileTabs } from "./accounts.js";
 
 const routes = {
   "/e1/ho-so": ["E1", "Hồ sơ giao lộ", "Kiểm tra cấu hình trước khi xem quan sát và đề xuất pha.", "document"],
@@ -56,6 +56,23 @@ function active() {
   const workspace = meta?.[4] ?? meta?.[0];
   return { route, role: meta?.[0], workspace, meta, state: states[workspace] };
 }
+
+// The last person signed in on this page, and why the sign-in form is showing.
+let lastAccountId = null;
+let signInNotice = "";
+
+function resetWork() {
+  reportHistory = [];
+  reportSearch = "";
+  for (const workspace of Object.keys(defaultCases)) useCase(workspace, defaultCases[workspace]);
+}
+
+onSessionEnded(message => {
+  signInNotice = message;
+  reportHistory = [];
+  dialog.close();
+  render(true);
+});
 
 function useCase(workspace, caseId) {
   const entry = fixtures.find(item => workspaceOf(item) === workspace && item.caseId === caseId);
@@ -354,11 +371,24 @@ async function openReport(reportId) {
     const response = await apiRequest(`/api/reports/${encodeURIComponent(reportId)}`);
     openDetail("Báo cáo đã lưu", reportHtml(await response.json()));
   } catch (error) {
+    if (!currentAccount()) return;
     openDetail("Không đọc được báo cáo", `<p>${show(error.message)}</p>`);
   }
 }
 
+const exporting = new Set();
 async function exportReport(reportId, tableName = "result") {
+  const key = `${reportId}/${tableName}`;
+  if (exporting.has(key)) return null;
+  exporting.add(key);
+  try {
+    return await downloadReport(reportId, tableName);
+  } finally {
+    exporting.delete(key);
+  }
+}
+
+async function downloadReport(reportId, tableName) {
   const response = await apiRequest(`/api/reports/${encodeURIComponent(reportId)}/export.csv?table=${tableName}`, { method: "POST" });
   download(await response.blob(), "text/csv;charset=utf-8", `eupor-${tableName}-${reportId}.csv`);
   return response.headers.get("x-export-log") === "failed"
@@ -429,6 +459,9 @@ function render(moveFocus = false) {
   if (!account) {
     if (route !== "/") history.replaceState(null,"","#/");
     app.innerHTML = welcome();
+    const notice = document.querySelector("#login-error");
+    notice.textContent = signInNotice;
+    notice.hidden = !signInNotice;
   } else if (!meta || !account.access.includes(role)) {
     if (route !== "/dashboard") history.replaceState(null,"","#/dashboard");
     app.innerHTML = dashboard(account);
@@ -495,6 +528,22 @@ function openDetail(title, html) {
   document.querySelector("#dialog-body").innerHTML = html;
   dialog.showModal();
 }
+
+document.querySelector("#back-to-top").addEventListener("click", () => {
+  scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+document.querySelector("#copy-email").addEventListener("click", async event => {
+  const label = event.currentTarget.querySelector("[role='status']");
+  const email = document.querySelector("#contact-email");
+  try {
+    await navigator.clipboard.writeText(email.textContent);
+    label.textContent = "Đã sao chép";
+  } catch {
+    getSelection().selectAllChildren(email);
+    label.textContent = "Đã bôi đen, hãy tự sao chép";
+  }
+  setTimeout(() => { label.textContent = "Sao chép email"; }, 2500);
+});
 
 dialog.addEventListener("close", () => opener?.focus());
 window.addEventListener("hashchange", () => {
@@ -565,9 +614,8 @@ app.addEventListener("click", async event => {
       }
       return;
     }
-    reportHistory = [];
-    reportSearch = "";
-    for (const workspace of Object.keys(defaultCases)) useCase(workspace,defaultCases[workspace]);
+    resetWork();
+    signInNotice = "";
     history.replaceState(null,"","#/");
     render(true);
     return;
@@ -593,8 +641,10 @@ app.addEventListener("click", async event => {
   const apiRoutes = { "profile-check": "/api/e1/profile/check", advice: "/api/e1/advice", candidates: "/api/e1/candidates",
     "compare-check": "/api/e2/compare/check", benefit: "/api/e2/benefits", plan: "/api/e2/plans" };
   if (apiRoutes[action]) {
-    // An edit, a new sample or a second click makes this answer old. It must not replace the newer screen.
-    const run = state.run = {};
+    // The same button again while it is working would only save the report twice.
+    if (state.run?.action === action) return;
+    // An edit, a new sample or another action makes this answer old. It must not replace the newer screen.
+    const run = state.run = { action };
     const isLatest = () => state.run === run && states[workspace] === state;
     const drawResult = () => { if (active().route === route && document.querySelector("#result-panel")) updateResult(route, state, true); };
     const resultPanel = document.querySelector("#result-panel");
@@ -607,15 +657,17 @@ app.addEventListener("click", async event => {
       });
       const result = { view, ...await response.json() };
       if (isLatest()) {
+        state.run = null;
         state.result = result;
         drawResult();
       }
       await refreshReportHistory();
     } catch (error) {
       if (!isLatest()) return;
+      state.run = null;
+      if (!currentAccount()) return;
       state.result = { view, stage: "request-error", errors: [{ message: error.message, code: error.code ?? "REQUEST_FAILED", path: "", missingOrFix: "Kiểm tra trạng thái máy chủ và dữ liệu đang mở." }] };
       drawResult();
-      if (!currentAccount()) render(true);
     }
     return;
   }
@@ -659,6 +711,7 @@ app.addEventListener("click", async event => {
       const warning = await exportReport(outcome.reportId);
       if (warning) openDetail("Đã xuất, lỗi nhật ký", `<p>${show(warning)}</p>`);
     } catch (error) {
+      if (!currentAccount()) return;
       openDetail("Không xuất được báo cáo", `<p>${show(error.message)}</p>${traceHtml({ requestId: outcome.requestId })}`);
     }
   }
@@ -707,6 +760,9 @@ app.addEventListener("submit", async event => {
     password.focus();
     return;
   }
+  signInNotice = "";
+  if (lastAccountId !== null && lastAccountId !== account.id) resetWork();
+  lastAccountId = account.id;
   await refreshReportHistory();
   history.replaceState(null,"","#/dashboard");
   render(true);
@@ -770,7 +826,7 @@ try {
   const manifest = await load("data/manifest.json");
   fixtures = await Promise.all(manifest.cases.map(async meta => ({ ...meta, payload: await load(`data/${meta.file}`) })));
   for (const workspace of Object.keys(defaultCases)) useCase(workspace, defaultCases[workspace]);
-  await restoreSession();
+  lastAccountId = (await restoreSession())?.id ?? null;
   await refreshReportHistory();
   render();
 } catch {

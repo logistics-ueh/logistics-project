@@ -31,6 +31,10 @@ test("server persists workflows, enforces role and CSRF checks, and exports a re
   const pageResponse = await fetch(origin);
   assert.equal(pageResponse.status, 200);
   assert.match(await pageResponse.text(), /EUPOR/);
+  const page = await (await fetch(`${origin}/`)).text();
+  const contact = page.slice(page.indexOf("<footer"), page.indexOf("</footer>"));
+  assert.match(contact, /href="mailto:[^"@]+@[^"]+"/);
+  assert.match(contact, /href="tel:\+84\d{9}"/);
   const appScript = await fetch(`${origin}/src/ui/app.js`);
   assert.equal(appScript.status, 200);
   for (const protectedPath of [

@@ -86,7 +86,7 @@ main:focus { outline: 0; }
 .role-card:hover .arrow { background: var(--azure); color: var(--background); }
 
 .workspace { display: grid; grid-template-columns: 231px minmax(0,1fr); min-height: 100svh; }
-.sidebar { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; gap: 22px; padding: 24px 14px 16px; background: var(--shell); border-right: 1px solid var(--line); }
+.sidebar { position: sticky; top: 0; height: 100svh; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; padding: 24px 14px 16px; background: var(--shell); border-right: 1px solid var(--line); }
 .sidebar .brand { width: fit-content; margin-inline: 7px; }
 .scope { display: flex; align-items: center; gap: 9px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12px; line-height: 1.4; }
 .scope strong { flex: none; color: #87CFF1; background: #17314A; border-radius: 6px; padding: 5px 7px; }
@@ -337,4 +337,18 @@ button.logout { width: 100%; background: transparent; }
   .account-chip { display: flex; width: fit-content; }
   .nav-group { gap: 3px; }
   .profile-info { grid-template-columns: minmax(0,1fr); }
+}
+
+.site-footer { padding: 30px 32px 20px; border-top: 1px solid var(--line); background: var(--shell); }
+.footer-main,.footer-end { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 22px 48px; width: min(100%,1320px); margin-inline: auto; }
+.footer-about p { max-width: 38ch; margin: 10px 0 0; color: var(--muted); }
+.footer-contact h2 { margin: 0 0 10px; font-size: 15px; color: var(--focus); }
+.footer-contact ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.footer-contact li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 40px; overflow-wrap: anywhere; }
+.footer-contact li > .icon { color: var(--focus); }
+.footer-contact a { color: var(--ink); text-underline-offset: 3px; }
+.footer-contact a:hover { color: var(--focus); }
+.footer-end { align-items: center; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) {
+  .site-footer { padding: 24px 15px 16px; }
 }
