@@ -529,9 +529,6 @@ function openDetail(title, html) {
   dialog.showModal();
 }
 
-document.querySelector("#back-to-top").addEventListener("click", () => {
-  scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-});
 document.querySelector("#copy-email").addEventListener("click", async event => {
   const label = event.currentTarget.querySelector("[role='status']");
   const email = document.querySelector("#contact-email");
